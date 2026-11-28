@@ -1,0 +1,84 @@
+(function (root) {
+  'use strict';
+  const ERAS = [
+    {name:'Stone Age', weapon:'Stone spears', threshold:0, power:1},
+    {name:'Bronze Age', weapon:'Bronze blades', threshold:60, power:1.55},
+    {name:'Iron Age', weapon:'Iron legions', threshold:170, power:2.3},
+    {name:'Industrial Age', weapon:'Rifles & artillery', threshold:340, power:3.4},
+    {name:'Modern Age', weapon:'Armored divisions', threshold:600, power:5}
+  ];
+  const ACTIONS = {
+    farm:{title:'Cultivate land',cost:24,desc:'+2 growth / year · +25 capacity'},
+    workshop:{title:'Build a workshop',cost:28,desc:'+8 supplies / year'},
+    lab:{title:'Invest in discovery',cost:26,desc:'+6 knowledge / year'},
+    recruit:{title:'Recruit soldiers',cost:18,desc:'6 citizens become soldiers'},
+    wall:{title:'Fortify capital',cost:24,desc:'+12% defense · +20 capital health'},
+    repair:{title:'Restore capital',cost:20,desc:'+40 health · once per year'}
+  };
+  function civ(name){return {name,pop:42,troops:12,supplies:80,farm:0,workshop:0,lab:0,wall:0,knowledge:0,era:0,hp:120,maxHp:120};}
+  function create(difficulty='standard',seed=Date.now()) {return {version:1,year:1,actions:3,difficulty,seed:seed>>>0,player:civ('Dawn Republic'),enemy:civ('Ember Dominion'),attacked:false,winner:null,log:[{year:1,text:'Two settlements rise across the river. Invest wisely. The truce ends in year 5.',kind:'story'}]};}
+  function rand(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
+  function capacity(c){return 70+c.farm*25+c.era*20;}
+  function growth(c){return Math.min(Math.max(0,capacity(c)-c.pop),3+c.farm*2+c.era);}
+  function income(c){return Math.floor(24+c.workshop*8+(c.pop-c.troops)*.18+c.era*5)-Math.ceil(c.troops*.22);}
+  function research(c){return 3+c.lab*6;}
+  function power(c,defense=false){return c.troops*ERAS[c.era].power*(defense?1+c.wall*.12:1);}
+  function note(s,text,kind='story'){s.log.unshift({year:s.year,text,kind});s.log=s.log.slice(0,65);}
+  function reason(s,c,key){
+    if(s.winner)return 'This campaign has ended.';
+    if(!ACTIONS[key])return 'Unknown investment.';
+    if(c.supplies<ACTIONS[key].cost)return 'Not enough supplies.';
+    if(key==='recruit'&&c.pop-c.troops<14)return 'Keep at least 8 citizens working.';
+    if(key==='repair'&&c.hp>=c.maxHp)return 'Capital is already at full health.';
+    if(key==='repair'&&c.repaired)return 'Already repaired this year.';
+    if(key==='wall'&&c.wall>=5)return 'Maximum fortification level reached.';
+    return '';
+  }
+  function invest(s,c,key){
+    if(reason(s,c,key))return false;
+    c.supplies-=ACTIONS[key].cost;
+    if(key==='recruit')c.troops+=6;
+    else if(key==='repair'){c.hp=Math.min(c.maxHp,c.hp+40);c.repaired=true;}
+    else if(key==='wall'){c.wall++;c.maxHp+=20;c.hp+=20;}
+    else c[key]++;
+    return true;
+  }
+  function act(s,key){if(s.actions<=0||s.winner)return false;if(!invest(s,s.player,key))return false;s.actions--;return true;}
+  function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.attacked)return 'Already attacked this year';if(s.actions<1)return 'No decisions remaining';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
+  function fight(s,a,d){
+    s.lastBattle=s.year;
+    const atk=power(a)*(0.92+rand(s)*.16),def=power(d,true)*(0.92+rand(s)*.16);
+    const lostA=Math.min(a.troops,Math.max(1,Math.ceil(d.troops*.20*ERAS[d.era].power/ERAS[a.era].power)));
+    const lostD=Math.min(d.troops,Math.max(1,Math.ceil(a.troops*.23*ERAS[a.era].power/ERAS[d.era].power/(1+d.wall*.12))));
+    const damage=atk>def*.85?Math.min(140,Math.max(8,Math.round((atk-def*.65)*.9))):0;
+    a.troops-=lostA;a.pop-=lostA;d.troops-=lostD;d.pop-=lostD;d.hp=Math.max(0,d.hp-damage);
+    note(s,`${a.name} attacked: ${lostA} attackers and ${lostD} defenders lost. ${damage?`${d.name}'s capital took ${damage} damage.`:'The defenders held the line.'}`,a===s.player?'battle':'danger');
+    if(d.hp===0){s.winner=a===s.player?'player':'enemy';note(s,`${a.name} has won the campaign!`, 'era');}
+  }
+  function attack(s){if(attackReason(s))return false;s.actions--;s.attacked=true;fight(s,s.player,s.enemy);return true;}
+  function harvest(s,c){
+    c.supplies+=income(c);c.pop+=growth(c);c.knowledge+=research(c);
+    while(c.era<ERAS.length-1&&c.knowledge>=ERAS[c.era+1].threshold){c.era++;note(s,`${c.name} entered the ${ERAS[c.era].name}. All soldiers now use ${ERAS[c.era].weapon.toLowerCase()}.`,'era');}
+    if(c.supplies<0){const deserters=Math.min(c.troops,Math.ceil(-c.supplies/2));c.troops-=deserters;c.supplies=0;note(s,`${c.name} could not pay upkeep: ${deserters} soldiers returned to civilian life.`,'danger');}
+  }
+  function ai(s){
+    const c=s.enemy,p=s.player;let budget=s.difficulty==='relaxed'?2:3;
+    if(s.difficulty==='formidable')c.supplies+=8;
+    while(budget>0&&!s.winner){
+      let key;
+      if(c.hp<c.maxHp*.65&&!reason(s,c,'repair'))key='repair';
+      else if(c.troops<Math.max(18,p.troops*.85)&&!reason(s,c,'recruit'))key='recruit';
+      else if(s.year>=5&&c.troops>=10&&power(c)>power(p,true)*(c.hp<45||s.year-(s.lastBattle||5)>=5?.85:1.12)&&!c.didAttack){fight(s,c,p);c.didAttack=true;budget--;continue;}
+      else if(c.workshop<Math.min(6,Math.ceil(s.year/4))&&!reason(s,c,'workshop'))key='workshop';
+      else if(c.pop>capacity(c)-12&&!reason(s,c,'farm'))key='farm';
+      else if(c.era<4&&c.lab<Math.min(7,Math.ceil(s.year/3))&&!reason(s,c,'lab'))key='lab';
+      else if(c.troops<Math.max(30,p.troops*1.3)&&!reason(s,c,'recruit'))key='recruit';
+      else {const options=['recruit','lab','workshop','farm','wall'].filter(k=>(k!=='lab'||c.era<4)&&!reason(s,c,k));key=options[Math.floor(rand(s)*options.length)];}
+      if(!key||!invest(s,c,key))break;budget--;
+    }
+    delete c.didAttack;
+  }
+  function endTurn(s){if(s.winner)return false;ai(s);if(s.winner)return true;s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;s.actions=3;s.attacked=false;return true;}
+  const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,reason,act,attackReason,attack,endTurn};
+  if(typeof module!=='undefined')module.exports=api;root.Epoch=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
