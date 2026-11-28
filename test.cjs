@@ -10,9 +10,29 @@ s.player.knowledge=599;E.endTurn(s);assert.equal(s.player.era,4,'Can advance mul
 s=E.create('standard',3);s.player.supplies=1000;
 for(let i=0;i<3;i++)assert(E.act(s,'recruit'));assert.equal(E.act(s,'recruit'),false,'Decision limit');
 s=E.create('standard',1);s.year=5;s.player.troops=100;s.player.pop=110;s.enemy.troops=0;s.enemy.hp=1;
-assert(E.attack(s));assert.equal(s.winner,'player');assert.equal(E.endTurn(s),false);assert.equal(E.act(s,'farm'),false);
+assert(E.attack(s));assert.equal(s.winner,null,'Planning a winning attack must not end the campaign');assert(E.endTurn(s));assert.equal(s.winner,'player');assert.equal(E.endTurn(s),false);assert.equal(E.act(s,'farm'),false);assert.equal(E.undo(s),false);
 s=E.create();s.year=5;s.player.troops=0;s.enemy.troops=100;s.enemy.pop=110;s.player.hp=1;E.endTurn(s);assert.equal(s.winner,'enemy');
 s=E.create();s.player.hp=100;assert(E.act(s,'repair'));assert.equal(s.player.hp,120);assert.equal(E.act(s,'repair'),false);
+// Every investment restores all player fields, including repair flags and max health.
+for(const key of Object.keys(E.ACTIONS)){
+ const draft=E.create('standard',19);if(key==='repair')draft.player.hp=90;
+ const original=JSON.parse(JSON.stringify(draft.player));
+ assert(E.act(draft,key));assert(E.undo(draft));assert.deepEqual(draft.player,original,key+' undo');assert.equal(draft.actions,3);
+ assert.equal(E.undo(draft),false);assert(E.act(draft,key),'Undone selection can be made again');
+}
+s=E.create('standard',20);const original=JSON.parse(JSON.stringify(s));
+for(const key of ['workshop','lab','farm'])assert(E.act(s,key));
+assert.equal(s.actions,0);assert.equal(E.act(s,'recruit'),false);assert.equal(s.plan.length,3,'Rejected choices do not add history');
+assert(E.undo(s));assert.equal(s.player.supplies,26);assert.equal(s.actions,1);assert(E.act(s,'recruit'));
+s=JSON.parse(JSON.stringify(s));assert(E.clearPlan(s),'Saved plans can be undone after reload');assert.deepEqual(s.player,original.player);assert.equal(s.actions,3);assert.equal(s.seed,original.seed);assert.deepEqual(s.enemy,original.enemy);
+assert.equal(E.clearPlan(s),false);
+s=E.create('standard',21);s.year=5;const enemyBefore=JSON.parse(JSON.stringify(s.enemy)),seedBefore=s.seed,logBefore=JSON.stringify(s.log);
+assert(E.attack(s));assert.equal(E.attack(s),false,'Only one attack can be planned');assert.deepEqual(s.enemy,enemyBefore);assert.equal(s.seed,seedBefore);assert.equal(JSON.stringify(s.log),logBefore);
+assert(E.act(s,'recruit'));assert(E.undo(s));assert(s.pendingAttack);assert(E.undo(s));assert(!s.pendingAttack);assert.equal(s.actions,3);assert.equal(s.seed,seedBefore);
+assert(E.attack(s));assert(E.act(s,'recruit'));const committedCopy=JSON.parse(JSON.stringify(s));
+E.endTurn(s);E.endTurn(committedCopy);assert.deepEqual(s,committedCopy,'Serialized plans resolve identically');assert.equal(s.plan.length,0);assert.equal(E.undo(s),false,'Committed choices cannot be undone');
+assert(s.log.some(l=>l.text.includes('Dawn Republic attacked:')&&l.text.includes('5 defenders lost')),'Investments made after planning an attack apply before battle');
+const legacy=E.create();legacy.actions=1;legacy.player.supplies=12;assert(!legacy.plan);assert.equal(E.undo(legacy),false);assert(E.endTurn(legacy));assert.equal(legacy.actions,3,'Legacy saves still advance');
 function invariant(s){for(const c of [s.player,s.enemy]){for(const k of ['pop','troops','supplies','hp','knowledge','era'])assert(Number.isFinite(c[k])&&c[k]>=0,`${k} invalid`);assert(c.pop>=c.troops);assert(c.hp<=c.maxHp);assert(c.era<5);}assert(s.actions>=0&&s.actions<=3);}
 function strategy(s){const p=s.player,e=s.enemy;for(let i=0;i<3&&!s.winner;i++){
  let k;

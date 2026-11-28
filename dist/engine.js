@@ -43,8 +43,20 @@
     else c[key]++;
     return true;
   }
-  function act(s,key){if(s.actions<=0||s.winner)return false;if(!invest(s,s.player,key))return false;s.actions--;return true;}
-  function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.attacked)return 'Already attacked this year';if(s.actions<1)return 'No decisions remaining';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
+  // Keep only the mutable planning state; combat and random rolls wait for commit.
+  function remember(s,key){
+    s.plan=s.plan||[];
+    s.plan.push({key,before:{player:JSON.parse(JSON.stringify(s.player)),actions:s.actions,pendingAttack:!!s.pendingAttack}});
+  }
+  function undo(s){
+    if(s.winner||!s.plan?.length)return false;
+    const {before}=s.plan.pop();
+    s.player=before.player;s.actions=before.actions;s.pendingAttack=before.pendingAttack;
+    return true;
+  }
+  function clearPlan(s){let changed=false;while(undo(s))changed=true;return changed;}
+  function act(s,key){if(s.actions<=0||s.winner||reason(s,s.player,key))return false;remember(s,key);invest(s,s.player,key);s.actions--;return true;}
+  function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.pendingAttack)return 'Attack planned — resolves when you commit';if(s.attacked)return 'Already attacked this year';if(s.actions<1)return 'No decisions remaining';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
   function fight(s,a,d){
     s.lastBattle=s.year;
     const atk=power(a)*(0.92+rand(s)*.16),def=power(d,true)*(0.92+rand(s)*.16);
@@ -55,7 +67,7 @@
     note(s,`${a.name} attacked: ${lostA} attackers and ${lostD} defenders lost. ${damage?`${d.name}'s capital took ${damage} damage.`:'The defenders held the line.'}`,a===s.player?'battle':'danger');
     if(d.hp===0){s.winner=a===s.player?'player':'enemy';note(s,`${a.name} has won the campaign!`, 'era');}
   }
-  function attack(s){if(attackReason(s))return false;s.actions--;s.attacked=true;fight(s,s.player,s.enemy);return true;}
+  function attack(s){if(attackReason(s))return false;remember(s,'attack');s.actions--;s.pendingAttack=true;return true;}
   function harvest(s,c){
     c.supplies+=income(c);c.pop+=growth(c);c.knowledge+=research(c);
     while(c.era<ERAS.length-1&&c.knowledge>=ERAS[c.era+1].threshold){c.era++;note(s,`${c.name} entered the ${ERAS[c.era].name}. All soldiers now use ${ERAS[c.era].weapon.toLowerCase()}.`,'era');}
@@ -78,7 +90,15 @@
     }
     delete c.didAttack;
   }
-  function endTurn(s){if(s.winner)return false;ai(s);if(s.winner)return true;s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;s.actions=3;s.attacked=false;return true;}
-  const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,reason,act,attackReason,attack,endTurn};
+  function endTurn(s){
+    if(s.winner)return false;
+    s.plan=[];
+    if(s.pendingAttack){s.pendingAttack=false;s.attacked=true;fight(s,s.player,s.enemy);}
+    if(s.winner)return true;
+    ai(s);if(s.winner)return true;
+    s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;s.actions=3;s.attacked=false;
+    return true;
+  }
+  const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,reason,act,attackReason,attack,undo,clearPlan,endTurn};
   if(typeof module!=='undefined')module.exports=api;root.Epoch=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
