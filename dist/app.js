@@ -19,10 +19,19 @@ function village(c,x,y,enemy){let buildings='';const pos=[[-35,4],[20,-5],[-5,30
 function drawWorld(){let trees='';const positions=[[45,160],[70,198],[96,155],[139,208],[65,266],[115,294],[178,282],[244,302],[305,183],[313,252],[352,108],[406,86],[460,118],[523,160],[660,170],[701,206],[725,269],[668,300],[611,297],[542,270],[482,294],[788,185],[774,310],[30,313],[398,280]];positions.forEach(([x,y],i)=>trees+=tree(x,y,.5+(i%4)*.15));
  $('world').innerHTML=`<svg viewBox="0 0 820 350" role="img" aria-label="Two growing settlements on opposite banks of a river"><defs><linearGradient id="land" x2="0" y2="1"><stop stop-color="#2c4640"/><stop offset="1" stop-color="#3a5545"/></linearGradient><linearGradient id="water" x2="1" y2="1"><stop stop-color="#355f64"/><stop offset="1" stop-color="#1e414b"/></linearGradient><pattern id="grain" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="5" cy="8" r=".8" fill="#d4d7a4" opacity=".12"/><circle cx="20" cy="23" r=".6" fill="#d4d7a4" opacity=".16"/></pattern></defs><path fill="url(#land)" d="M0 0h820v350H0z"/><path d="m0 67 74-53 52 43 50-39 79 50 72-62 82 54 54-31 48 39 71-43 57 45 56-34 125 71V0H0Z" fill="#253c38"/><path d="m0 97 74-51 54 40 42-22 100 48 68-44 65 35 63-42 61 46 65-39 87 49 58-39 83 60" stroke="#51654d" opacity=".3" fill="none"/><path d="M401-10c-110 83 82 120 21 187s-57 104-22 183h81c-76-84-30-111 13-179S391 68 468-10Z" fill="#6b7c60" opacity=".5"/><path d="M414-10c-102 83 85 120 23 187s-56 104-9 183h34c-66-84-20-111 22-179S397 68 454-10Z" fill="url(#water)"/><path d="M430 8c-48 69 83 123 27 180s-40 116-13 143" stroke="#7dafa7" stroke-width="1" stroke-dasharray="24 20" fill="none" opacity=".35"/><path d="M0 0h820v350H0z" fill="url(#grain)"/>${trees}<path d="m285 235 98 10m103-16 58-14" stroke="#c3b47a" stroke-width="4" stroke-dasharray="4 7" opacity=".3"/><g transform="translate(416 238) rotate(-15)"><path d="M-35-8h83v28h-83Z" fill="#9c9470"/><path d="M-35-10h83m-83 31h83" stroke="#c4bc91" stroke-width="3"/><path d="M-23-8v28m14-28v28m14-28v28m14-28v28m14-28v28" stroke="#485b4b" stroke-width="2"/></g>${village(state.player,230,218,false)}${village(state.enemy,605,209,true)}<g transform="translate(762 48)" fill="none" stroke="#aabb9b" opacity=".6"><path d="M0-14v28m-14-14h28m-14-14 5 14-5-4-5 4Z"/><text x="0" y="-21" text-anchor="middle" fill="#bbc7ad" stroke="none" font-size="9">N</text></g></svg>`;
 }
-function render(){const p=state.player,e=state.enemy;$('year').textContent=`Year ${state.year}`;$('difficulty-label').textContent=`${state.difficulty.toUpperCase()} CAMPAIGN`;$('actions').textContent=`${state.actions} decision${state.actions===1?'':'s'} left`;$('supplies').textContent=p.supplies;const inc=E.income(p);$('income').textContent=`${inc>=0?'+':''}${inc} / year`;
+function render(){$('decision-feedback').textContent='';const p=state.player,e=state.enemy;$('year').textContent=`Year ${state.year}`;$('difficulty-label').textContent=`${state.difficulty.toUpperCase()} CAMPAIGN`;$('actions').textContent=`${state.actions} decision${state.actions===1?'':'s'} left`;$('supplies').textContent=p.supplies;const inc=E.income(p);$('income').textContent=`${inc>=0?'+':''}${inc} / year`;
  $('truce').textContent=state.year<5?`Truce · ${5-state.year} years remaining`:'The frontier is contested';$('player-map-era').textContent=E.ERAS[p.era].name;$('enemy-map-era').textContent=E.ERAS[e.era].name;$('player-card').innerHTML=card(p,false);$('enemy-card').innerHTML=card(e,true);drawWorld();
- $('investments').innerHTML=Object.entries(E.ACTIONS).map(([key,a])=>{const why=E.reason(state,p,key)||(!state.actions?'No decisions remaining':'');const level=key==='farm'?p.farm:key==='workshop'?p.workshop:key==='lab'?p.lab:key==='wall'?p.wall:null;return `<button class="investment" data-action="${key}" ${why?'disabled':''} title="${why||a.desc}${level!==null?' · Built: '+level:''}" aria-label="${a.title}, ${a.cost} supplies${why?', '+why:''}"><span class="icon" aria-hidden="true">${icons[key]}</span><span><b>${a.title}${level?` <small style="display:inline">×${level}</small>`:''}</b><small>${a.desc}</small></span><span class="cost">${a.cost} ◆</span></button>`;}).join('');
- const why=E.attackReason(state);$('attack').disabled=!!why;const ratio=E.power(p)/Math.max(1,E.power(e,true));$('attack-hint').textContent=why||`${ratio>1.3?'Favorable odds':ratio>.85?'Close battle':'Outmatched — build your army'}. Your power ${Math.round(E.power(p))} vs. defense ${Math.round(E.power(e,true))}.`;$('end-turn').disabled=!!state.winner;
+ $('investments').replaceChildren(...Object.entries(E.ACTIONS).map(([key,a])=>{
+   const why=investmentReason(key),level=['farm','workshop','lab','wall'].includes(key)?p[key]:null;
+   const button=document.createElement('button');
+   button.type='button';button.className='investment'+(why?' unavailable':'');
+   button.setAttribute('aria-label',a.title+', '+a.cost+' supplies'+(why?', '+why:''));
+   button.title=why||a.desc;
+   button.innerHTML='<span class="icon" aria-hidden="true">'+icons[key]+'</span><span><b>'+a.title+(level?' <small style="display:inline">×'+level+'</small>':'')+'</b><small>'+a.desc+'</small><span class="choice-status">'+(why||'Add to plan')+'</span></span><span class="cost">'+a.cost+' ◆</span>';
+   button.addEventListener('click',()=>chooseInvestment(key));
+   return button;
+ }));
+ const why=E.attackReason(state);$('attack').disabled=false;$('attack').classList.toggle('unavailable',!!why);const ratio=E.power(p)/Math.max(1,E.power(e,true));$('attack-hint').textContent=why||`${ratio>1.3?'Favorable odds':ratio>.85?'Close battle':'Outmatched — build your army'}. Your power ${Math.round(E.power(p))} vs. defense ${Math.round(E.power(e,true))}.`;$('end-turn').disabled=!!state.winner;
  const plan=state.plan||[];
  $('plan-status').textContent=state.winner?'Campaign complete':plan.length?`${plan.length} pending choice${plan.length===1?'':'s'}`:'No choices planned';
  $('planned-choices').replaceChildren(...plan.map(entry=>{const li=document.createElement('li');li.textContent=entry.key==='attack'?'Attack the rival capital':E.ACTIONS[entry.key].title;return li;}));
@@ -33,8 +42,20 @@ function render(){const p=state.player,e=state.enemy;$('year').textContent=`Year
  $('map-caption').textContent=`Population +${E.growth(p)} / year · ${p.pop} of ${E.capacity(p)} capacity · ${p.pop-p.troops} working citizens`;
  $('chronicle').innerHTML=state.log.slice(0,12).map(l=>`<div class="log-entry ${l.kind}"><time>YEAR ${l.year}</time>${l.text}</div>`).join('');
  save();if(state.winner&&!resultShown){resultShown=true;const win=state.winner==='player';$('result-eyebrow').textContent=`CAMPAIGN COMPLETE · YEAR ${state.year}`;$('result-title').textContent=win?'An empire rises.':'An empire falls.';$('result-text').textContent=win?`The Ember capital has fallen. Your ${E.ERAS[p.era].name} civilization has claimed the Riverlands with ${p.pop} people and ${p.troops} soldiers remaining.`:`The Ember Dominion has taken your capital. Your people reached the ${E.ERAS[p.era].name}. Try an earlier military buildup or invest more in research.`;$('result-dialog').showModal();}}
- $('investments').addEventListener('click',ev=>{const button=ev.target.closest('[data-action]');if(button&&E.act(state,button.dataset.action)){render();toast(E.ACTIONS[button.dataset.action].title+' added to plan');}});
- $('attack').addEventListener('click',()=>{if(E.attack(state)){render();toast('Attack planned. Commit to resolve the battle.');}});
+ function investmentReason(key){
+   if(state.winner)return 'Campaign complete — start a new campaign.';
+   if(state.actions<=0)return state.plan?.length?'All decisions planned. Undo a choice or commit.':'No decisions left. Commit to begin a new year.';
+   if(state.player.supplies<E.ACTIONS[key].cost)return 'Need '+(E.ACTIONS[key].cost-state.player.supplies)+' more supplies. Undo a choice or earn supplies next year.';
+   return E.reason(state,state.player,key);
+ }
+ function decisionFeedback(message){$('decision-feedback').textContent=message;toast(message);}
+ function chooseInvestment(key){
+   const why=investmentReason(key);
+   if(why){decisionFeedback(why);return;}
+   if(E.act(state,key)){render();decisionFeedback(E.ACTIONS[key].title+' added to plan. You can undo it before committing.');}
+ }
+
+ $('attack').addEventListener('click',()=>{const why=E.attackReason(state);if(why){decisionFeedback(why);return;}if(E.attack(state)){render();decisionFeedback('Attack planned. Commit to resolve the battle.');}});
  $('undo').addEventListener('click',()=>{if(E.undo(state)){render();toast('Last choice undone');}});
  $('clear-plan').addEventListener('click',()=>{if(E.clearPlan(state)){render();toast('Plan cleared. Supplies and decisions restored.');}});
  $('end-turn').addEventListener('click',()=>{E.endTurn(state);render();});
