@@ -51,7 +51,7 @@ const a=E.create('standard',333),b=E.create('standard',333);for(let i=0;i<30;i++
 let logged=E.create('relaxed',81);logged.campaignId='test-campaign';logged.loggedAt='2026-12-02T12:00:00Z';logged.loggingFromYear=1;
 assert(E.act(logged,'farm'));assert(E.undo(logged));assert(!logged.history);
 assert(E.act(logged,'workshop'));E.endTurn(logged);assert.equal(logged.history.length,1);assert.equal(logged.history[0].year,1);assert.equal(logged.history[0].harvested,true);
-assert.deepEqual(logged.history[0].playerChoices,['workshop']);assert(logged.history[0].enemyChoices.length>0);assert.deepEqual(logged.history[0].player,logged.player);
+assert.deepEqual(logged.history[0].playerChoices,[{key:'workshop',amount:28}]);assert(logged.history[0].enemyChoices.length>0);assert.deepEqual(logged.history[0].player,logged.player);
 const firstRecord=JSON.stringify(logged.history[0]);E.act(logged,'recruit');assert.equal(JSON.stringify(logged.history[0]),firstRecord,'History must not change during later planning');
 logged=JSON.parse(JSON.stringify(logged));E.endTurn(logged);assert.equal(logged.history.length,2);assert.equal(JSON.stringify(logged.history[0]),firstRecord);
 for(const winner of ['player','enemy']){
@@ -71,6 +71,27 @@ const csv=R.csv(archived),parsed=parseCsv(csv);assert.equal(csv.charCodeAt(0),0x
 const header=parsed[0];assert.equal(parsed[1][header.indexOf('campaign_id')],'test-campaign');assert.equal(parsed[3][header.indexOf('campaign_id')],'second-campaign');
 assert(parsed[1][header.indexOf('events')].includes('A "quoted", comma event\nSecond line'));assert.equal(parsed[1][header.indexOf('player_name')],"'=formula");
 assert.equal(parseCsv(R.csv([])).length,1,'Empty reports contain headers only');
+// Incremental funding consumes proportional work and survives years, saves, and undo.
+let incremental=E.create('standard',101);const initialPlayer=JSON.parse(JSON.stringify(incremental.player));
+assert(E.act(incremental,'farm',1));assert.equal(incremental.player.farm,0);assert.equal(E.funding(incremental.player,'farm'),1);assert.equal(incremental.player.supplies,79);
+assert(E.undo(incremental));assert.deepEqual(incremental.player,initialPlayer);assert.equal(incremental.actions,3);
+assert(E.act(incremental,'farm',12));assert.equal(incremental.actions,2.5);E.endTurn(incremental);
+incremental=JSON.parse(JSON.stringify(incremental));assert.equal(E.funding(incremental.player,'farm'),12);assert(E.act(incremental,'farm',12));assert.equal(incremental.player.farm,1);assert.equal(E.funding(incremental.player,'farm'),0);
+const small=E.create('standard',102),bulk=E.create('standard',102);
+for(let i=0;i<78;i++)assert(E.act(small,'lab',1));assert(E.act(bulk,'lab',78));assert.deepEqual(small.player,bulk.player);assert.equal(small.actions,0);assert.equal(bulk.actions,0);assert.equal(E.act(small,'farm',1),false,'Tiny investments cannot exceed work budget');
+assert(E.clearPlan(small));assert.equal(small.player.supplies,80);assert.equal(small.actions,3);
+for(const invalid of [0,-1,.5,NaN,Infinity,'5',Number.MAX_SAFE_INTEGER+1]){const prior=JSON.stringify(small);assert.equal(E.act(small,'farm',invalid),false);assert.equal(JSON.stringify(small),prior,'Invalid amount must not mutate state');}
+const treasury=E.create();treasury.player.supplies=7;assert.equal(E.maxInvestment(treasury,'workshop'),7);assert.equal(E.act(treasury,'workshop',8),false);assert(E.act(treasury,'workshop',7));assert.equal(treasury.player.supplies,0);assert.equal(E.funding(treasury.player,'workshop'),7);
+const people=E.create();people.player.pop=21;people.player.troops=12;assert.equal(E.maxInvestment(people,'recruit'),3);assert(E.act(people,'recruit',2));assert.equal(people.player.troops,12);assert.equal(E.maxInvestment(people,'recruit'),1);assert(E.act(people,'recruit',1));assert.equal(people.player.troops,13);assert.equal(E.maxInvestment(people,'recruit'),0);
+const walls=E.create();walls.player.wall=4;assert.equal(E.maxInvestment(walls,'wall'),24);assert(E.act(walls,'wall',23));assert.equal(walls.player.wall,4);assert.equal(E.maxInvestment(walls,'wall'),1);assert(E.act(walls,'wall',1));assert.equal(walls.player.wall,5);assert.equal(E.maxInvestment(walls,'wall'),0);
+const repair=E.create();repair.player.hp=20;assert(E.act(repair,'repair',3));assert.equal(repair.player.hp,26);assert.equal(E.maxInvestment(repair,'repair'),17);assert(E.act(repair,'repair',17));assert.equal(repair.player.hp,60);assert.equal(E.maxInvestment(repair,'repair'),0);assert(E.undo(repair));assert.equal(E.maxInvestment(repair,'repair'),17);E.endTurn(repair);assert.equal(E.maxInvestment(repair,'repair'),20);
+const nearFull=E.create();nearFull.player.hp=119;assert.equal(E.maxInvestment(nearFull,'repair'),1);assert.equal(E.act(nearFull,'repair',2),false);assert(E.act(nearFull,'repair',1));assert.equal(nearFull.player.hp,120);
+const attackBudget=E.create();attackBudget.year=5;assert(E.act(attackBudget,'lab',53));assert(E.attackReason(attackBudget).includes('Reserve'));assert.equal(E.attack(attackBudget),false);assert(E.undo(attackBudget));assert(E.act(attackBudget,'lab',52));assert(E.attack(attackBudget));assert.equal(attackBudget.actions,0);
+const legacyPlan=E.create();legacyPlan.plan=[{key:'workshop',before:{player:JSON.parse(JSON.stringify(legacyPlan.player)),actions:3}}];legacyPlan.player.workshop=1;legacyPlan.player.supplies=52;legacyPlan.actions=2;assert(E.undo(legacyPlan));assert.equal(legacyPlan.player.supplies,80);
+const exportState=E.create();exportState.campaignId='incremental';exportState.loggedAt='2026-12-02T12:00:00Z';exportState.loggingFromYear=1;assert(E.act(exportState,'workshop',7));E.endTurn(exportState);
+const exportRows=parseCsv(R.csv([R.summary(exportState)])),exportHeader=exportRows[0];assert.equal(exportRows[1][exportHeader.indexOf('player_supplies_invested')],'7');assert.equal(exportRows[1][exportHeader.indexOf('player_workshop_funding')],'7');assert(exportRows[1][exportHeader.indexOf('player_choices')].includes('(7 supplies)'));
+assert.equal(R.choiceText('workshop'),'Build a workshop','Old CSV records still render');
+console.log('Incremental funding, limits, proportional budget, repair caps, save migration, and CSV amounts passed.');
 console.log('Yearly snapshots, both final outcomes, archive persistence, and CSV round-trip checks passed.');
 console.log('Rules, resource invariants, both victory paths, and 90 complete campaigns passed.');
 for(const [k,v]of Object.entries(results))console.log(k,JSON.stringify({wins:v.wins,losses:v.losses,minYears:Math.min(...v.years),maxYears:Math.max(...v.years)}));

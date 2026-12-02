@@ -11,9 +11,9 @@
     farm:{title:'Cultivate land',cost:24,desc:'+2 growth / year · +25 capacity'},
     workshop:{title:'Build a workshop',cost:28,desc:'+8 supplies / year'},
     lab:{title:'Invest in discovery',cost:26,desc:'+6 knowledge / year'},
-    recruit:{title:'Recruit soldiers',cost:18,desc:'6 citizens become soldiers'},
+    recruit:{title:'Recruit soldiers',cost:18,desc:'3 supplies per soldier · 18 per decision'},
     wall:{title:'Fortify capital',cost:24,desc:'+12% defense · +20 capital health'},
-    repair:{title:'Restore capital',cost:20,desc:'+40 health · once per year'}
+    repair:{title:'Restore capital',cost:20,desc:'Repair in increments · 20 supplies per decision'}
   };
   function civ(name){return {name,pop:42,troops:12,supplies:80,farm:0,workshop:0,lab:0,wall:0,knowledge:0,era:0,hp:120,maxHp:120};}
   function create(difficulty='standard',seed=Date.now()) {return {version:1,year:1,actions:3,difficulty,seed:seed>>>0,player:civ('Dawn Republic'),enemy:civ('Ember Dominion'),attacked:false,winner:null,log:[{year:1,text:'Two settlements rise across the river. Invest wisely. The truce ends in year 5.',kind:'story'}]};}
@@ -24,29 +24,61 @@
   function research(c){return 3+c.lab*6;}
   function power(c,defense=false){return c.troops*ERAS[c.era].power*(defense?1+c.wall*.12:1);}
   function note(s,text,kind='story'){s.log.unshift({year:s.year,text,kind});s.log=s.log.slice(0,65);if(s.yearEvents)s.yearEvents.push(text);}
-  function reason(s,c,key){
+  // Integer work ticks prevent repeated small investments from rounding past the yearly cap.
+  const WORK=32760;
+  function funding(c,key){return c.funding?.[key]||0;}
+  function unitCost(key){return key==='recruit'?3:ACTIONS[key]?.cost;}
+  function repairSpent(c){return c.repairSpent??(c.repaired?20:0);}
+  function resourceLimit(c,key){
+    if(!ACTIONS[key])return 0;
+    let limit=Math.max(0,Math.floor(c.supplies));
+    if(key==='wall')limit=Math.min(limit,Math.max(0,(5-c.wall)*24-funding(c,key)));
+    if(key==='recruit')limit=Math.min(limit,Math.max(0,(c.pop-c.troops-8)*3-funding(c,key)));
+    if(key==='repair')limit=Math.min(limit,Math.max(0,20-repairSpent(c)),Math.ceil((c.maxHp-c.hp)/2));
+    return Math.max(0,Math.floor(limit));
+  }
+  function maxInvestment(s,key){
+    if(s.winner||!ACTIONS[key])return 0;
+    return Math.min(resourceLimit(s.player,key),Math.floor(Math.round(s.actions*WORK)/(WORK/ACTIONS[key].cost)));
+  }
+  function defaultAmount(c,key){return key==='repair'?Math.min(20,resourceLimit(c,key)):ACTIONS[key]?.cost;}
+  function reason(s,c,key,amount=defaultAmount(c,key)){
     if(s.winner)return 'This campaign has ended.';
     if(!ACTIONS[key])return 'Unknown investment.';
-    if(c.supplies<ACTIONS[key].cost)return 'Not enough supplies.';
-    if(key==='recruit'&&c.pop-c.troops<14)return 'Keep at least 8 citizens working.';
-    if(key==='repair'&&c.hp>=c.maxHp)return 'Capital is already at full health.';
-    if(key==='repair'&&c.repaired)return 'Already repaired this year.';
-    if(key==='wall'&&c.wall>=5)return 'Maximum fortification level reached.';
+    if(!Number.isSafeInteger(amount)||amount<1)return 'Enter a whole number of supplies, at least 1.';
+    if(c.supplies<amount)return 'Not enough supplies.';
+    if(key==='recruit'&&amount>resourceLimit(c,key))return 'Keep at least 8 citizens working.';
+    if(key==='wall'&&amount>resourceLimit(c,key))return 'Maximum fortification level is 5.';
+    if(key==='repair'){
+      if(c.hp>=c.maxHp)return 'Capital is already at full health.';
+      if(repairSpent(c)>=20)return 'Yearly repair limit reached (20 supplies).';
+      if(amount>resourceLimit(c,key))return 'Spend only what is needed, within the yearly repair limit.';
+    }
     return '';
   }
-  function invest(s,c,key){
-    if(reason(s,c,key))return false;
-    c.supplies-=ACTIONS[key].cost;
-    if(key==='recruit')c.troops+=6;
-    else if(key==='repair'){c.hp=Math.min(c.maxHp,c.hp+40);c.repaired=true;}
-    else if(key==='wall'){c.wall++;c.maxHp+=20;c.hp+=20;}
-    else c[key]++;
+  function investmentReason(s,key,amount){
+    const why=reason(s,s.player,key,amount);if(why)return why;
+    if(amount>maxInvestment(s,key))return 'Yearly decision budget exceeded. Reduce the amount or undo a choice.';
+    return '';
+  }
+  function invest(s,c,key,amount=defaultAmount(c,key)){
+    if(reason(s,c,key,amount))return false;
+    c.supplies-=amount;
+    if(key==='repair'){c.hp=Math.min(c.maxHp,c.hp+amount*2);c.repairSpent=repairSpent(c)+amount;}
+    else{
+      c.funding=c.funding||{};
+      const total=funding(c,key)+amount,cost=unitCost(key),completed=Math.floor(total/cost);
+      c.funding[key]=total%cost;
+      if(key==='recruit')c.troops+=completed;
+      else if(key==='wall'){c.wall+=completed;c.maxHp+=completed*20;c.hp+=completed*20;}
+      else c[key]+=completed;
+    }
     return true;
   }
   // Keep only the mutable planning state; combat and random rolls wait for commit.
-  function remember(s,key){
+  function remember(s,key,amount=0){
     s.plan=s.plan||[];
-    s.plan.push({key,before:{player:JSON.parse(JSON.stringify(s.player)),actions:s.actions,pendingAttack:!!s.pendingAttack}});
+    s.plan.push({key,amount,before:{player:JSON.parse(JSON.stringify(s.player)),actions:s.actions,pendingAttack:!!s.pendingAttack}});
   }
   function undo(s){
     if(s.winner||!s.plan?.length)return false;
@@ -55,8 +87,13 @@
     return true;
   }
   function clearPlan(s){let changed=false;while(undo(s))changed=true;return changed;}
-  function act(s,key){if(s.actions<=0||s.winner||reason(s,s.player,key))return false;remember(s,key);invest(s,s.player,key);s.actions--;return true;}
-  function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.pendingAttack)return 'Attack planned — resolves when you commit';if(s.attacked)return 'Already attacked this year';if(s.actions<1)return 'No decisions remaining';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
+  function act(s,key,amount=defaultAmount(s.player,key)){
+    if(investmentReason(s,key,amount))return false;
+    remember(s,key,amount);invest(s,s.player,key,amount);
+    s.actions=(Math.round(s.actions*WORK)-amount*(WORK/ACTIONS[key].cost))/WORK;
+    return true;
+  }
+  function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.pendingAttack)return 'Attack planned — resolves when you commit';if(s.attacked)return 'Already attacked this year';if(Math.round(s.actions*WORK)<WORK)return 'Reserve 1 full decision for an attack';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
   function fight(s,a,d){
     s.lastBattle=s.year;
     const atk=power(a)*(0.92+rand(s)*.16),def=power(d,true)*(0.92+rand(s)*.16);
@@ -67,7 +104,7 @@
     note(s,`${a.name} attacked: ${lostA} attackers and ${lostD} defenders lost. ${damage?`${d.name}'s capital took ${damage} damage.`:'The defenders held the line.'}`,a===s.player?'battle':'danger');
     if(d.hp===0){s.winner=a===s.player?'player':'enemy';note(s,`${a.name} has won the campaign!`, 'era');}
   }
-  function attack(s){if(attackReason(s))return false;remember(s,'attack');s.actions--;s.pendingAttack=true;return true;}
+  function attack(s){if(attackReason(s))return false;remember(s,'attack');s.actions=(Math.round(s.actions*WORK)-WORK)/WORK;s.pendingAttack=true;return true;}
   function harvest(s,c){
     c.supplies+=income(c);c.pop+=growth(c);c.knowledge+=research(c);
     while(c.era<ERAS.length-1&&c.knowledge>=ERAS[c.era+1].threshold){c.era++;note(s,`${c.name} entered the ${ERAS[c.era].name}. All soldiers now use ${ERAS[c.era].weapon.toLowerCase()}.`,'era');}
@@ -86,25 +123,25 @@
       else if(c.era<4&&c.lab<Math.min(7,Math.ceil(s.year/3))&&!reason(s,c,'lab'))key='lab';
       else if(c.troops<Math.max(30,p.troops*1.3)&&!reason(s,c,'recruit'))key='recruit';
       else {const options=['recruit','lab','workshop','farm','wall'].filter(k=>(k!=='lab'||c.era<4)&&!reason(s,c,k));key=options[Math.floor(rand(s)*options.length)];}
-      if(!key||!invest(s,c,key))break;choices.push(key);budget--;
+      if(!key)break;const amount=defaultAmount(c,key);if(!invest(s,c,key,amount))break;choices.push({key,amount});budget--;
     }
     delete c.didAttack;
   }
   function endTurn(s){
     if(s.winner)return false;
-    const year=s.year,playerChoices=(s.plan||[]).map(entry=>entry.key),enemyChoices=[];
+    const year=s.year,playerChoices=(s.plan||[]).map(entry=>({key:entry.key,amount:entry.amount??(ACTIONS[entry.key]?.cost||0)})),enemyChoices=[];
     s.yearEvents=[];
     s.plan=[];
     if(s.pendingAttack){s.pendingAttack=false;s.attacked=true;fight(s,s.player,s.enemy);}
     if(!s.winner)ai(s,enemyChoices);
     const harvested=!s.winner;
-    if(harvested){s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;s.actions=3;s.attacked=false;}
+    if(harvested){s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;delete s.player.repairSpent;delete s.enemy.repairSpent;s.actions=3;s.attacked=false;}
     s.history=s.history||[];
     s.history.push({year,harvested,result:s.winner||'ongoing',playerChoices,enemyChoices,events:s.yearEvents,
       player:JSON.parse(JSON.stringify(s.player)),enemy:JSON.parse(JSON.stringify(s.enemy))});
     delete s.yearEvents;
     return true;
   }
-  const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,reason,act,attackReason,attack,undo,clearPlan,endTurn};
+  const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,funding,unitCost,maxInvestment,investmentReason,reason,act,attackReason,attack,undo,clearPlan,endTurn};
   if(typeof module!=='undefined')module.exports=api;root.Epoch=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
