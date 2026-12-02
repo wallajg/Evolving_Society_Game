@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 const E=require('./dist/engine.js');
+const R=require('./dist/reports.js');
 let s=E.create('standard',42);
 assert.equal(E.attack(s),false,'Truce prevents attacks');
 for(const key of ['workshop','lab'])assert(E.act(s,key));
@@ -46,5 +47,30 @@ function strategy(s){const p=s.player,e=s.enemy;for(let i=0;i<3&&!s.winner;i++){
 }E.endTurn(s);invariant(s);}
 const results={};for(const difficulty of ['relaxed','standard','formidable']){results[difficulty]={wins:0,losses:0,unfinished:0,years:[]};for(let seed=1;seed<=30;seed++){const match=E.create(difficulty,seed);while(!match.winner&&match.year<150)strategy(match);results[difficulty][match.winner==='player'?'wins':match.winner==='enemy'?'losses':'unfinished']++;results[difficulty].years.push(match.year);}assert.equal(results[difficulty].unfinished,0,'Balanced strategy campaigns should resolve');}
 const a=E.create('standard',333),b=E.create('standard',333);for(let i=0;i<30;i++){strategy(a);strategy(b);}assert.deepEqual(a,b,'Seeded campaigns are reproducible');
+// Records exist only at the commit boundary, not for provisional decisions.
+let logged=E.create('relaxed',81);logged.campaignId='test-campaign';logged.loggedAt='2026-12-02T12:00:00Z';logged.loggingFromYear=1;
+assert(E.act(logged,'farm'));assert(E.undo(logged));assert(!logged.history);
+assert(E.act(logged,'workshop'));E.endTurn(logged);assert.equal(logged.history.length,1);assert.equal(logged.history[0].year,1);assert.equal(logged.history[0].harvested,true);
+assert.deepEqual(logged.history[0].playerChoices,['workshop']);assert(logged.history[0].enemyChoices.length>0);assert.deepEqual(logged.history[0].player,logged.player);
+const firstRecord=JSON.stringify(logged.history[0]);E.act(logged,'recruit');assert.equal(JSON.stringify(logged.history[0]),firstRecord,'History must not change during later planning');
+logged=JSON.parse(JSON.stringify(logged));E.endTurn(logged);assert.equal(logged.history.length,2);assert.equal(JSON.stringify(logged.history[0]),firstRecord);
+for(const winner of ['player','enemy']){
+ const last=E.create('standard',91);last.year=5;
+ if(winner==='player'){last.player.pop=110;last.player.troops=100;last.enemy.troops=0;last.enemy.hp=1;E.attack(last);}
+ else{last.enemy.pop=110;last.enemy.troops=100;last.player.troops=0;last.player.hp=1;}
+ E.endTurn(last);assert.equal(last.history.length,1);assert.equal(last.history[0].result,winner);assert.equal(last.history[0].harvested,false);assert(last.history[0].events.some(t=>t.includes('won the campaign')));
+ E.endTurn(last);assert.equal(last.history.length,1,'No duplicate final record');
+}
+let archived=R.upsert([],R.summary(logged));archived=R.upsert(archived,R.summary(logged));assert.equal(archived.length,1,'Saving does not duplicate a campaign');
+const next=E.create('standard',82);next.campaignId='second-campaign';next.loggedAt=logged.loggedAt;next.loggingFromYear=1;E.endTurn(next);archived=R.upsert(archived,R.summary(next));
+assert.equal(archived.length,2);assert.equal(archived[0].history.length,2);
+// Parse CSV quoting, escaped quotes, CRLF records, and multiline events independently.
+function parseCsv(csv){const rows=[];let row=[],cell='',quoted=false;for(let i=1;i<csv.length;i++){const ch=csv[i];if(ch==='"'){if(quoted&&csv[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(ch===','&&!quoted){row.push(cell);cell='';}else if(ch==='\r'&&csv[i+1]==='\n'&&!quoted){row.push(cell);rows.push(row);row=[];cell='';i++;}else cell+=ch;}assert(!quoted);return rows;}
+archived[0].history[0].events.push('A "quoted", comma event\nSecond line');archived[0].history[0].player.name='=formula';
+const csv=R.csv(archived),parsed=parseCsv(csv);assert.equal(csv.charCodeAt(0),0xfeff);assert.equal(parsed.length,4);assert(parsed.every(row=>row.length===parsed[0].length));
+const header=parsed[0];assert.equal(parsed[1][header.indexOf('campaign_id')],'test-campaign');assert.equal(parsed[3][header.indexOf('campaign_id')],'second-campaign');
+assert(parsed[1][header.indexOf('events')].includes('A "quoted", comma event\nSecond line'));assert.equal(parsed[1][header.indexOf('player_name')],"'=formula");
+assert.equal(parseCsv(R.csv([])).length,1,'Empty reports contain headers only');
+console.log('Yearly snapshots, both final outcomes, archive persistence, and CSV round-trip checks passed.');
 console.log('Rules, resource invariants, both victory paths, and 90 complete campaigns passed.');
 for(const [k,v]of Object.entries(results))console.log(k,JSON.stringify({wins:v.wins,losses:v.losses,minYears:Math.min(...v.years),maxYears:Math.max(...v.years)}));

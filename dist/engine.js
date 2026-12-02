@@ -23,7 +23,7 @@
   function income(c){return Math.floor(24+c.workshop*8+(c.pop-c.troops)*.18+c.era*5)-Math.ceil(c.troops*.22);}
   function research(c){return 3+c.lab*6;}
   function power(c,defense=false){return c.troops*ERAS[c.era].power*(defense?1+c.wall*.12:1);}
-  function note(s,text,kind='story'){s.log.unshift({year:s.year,text,kind});s.log=s.log.slice(0,65);}
+  function note(s,text,kind='story'){s.log.unshift({year:s.year,text,kind});s.log=s.log.slice(0,65);if(s.yearEvents)s.yearEvents.push(text);}
   function reason(s,c,key){
     if(s.winner)return 'This campaign has ended.';
     if(!ACTIONS[key])return 'Unknown investment.';
@@ -73,30 +73,36 @@
     while(c.era<ERAS.length-1&&c.knowledge>=ERAS[c.era+1].threshold){c.era++;note(s,`${c.name} entered the ${ERAS[c.era].name}. All soldiers now use ${ERAS[c.era].weapon.toLowerCase()}.`,'era');}
     if(c.supplies<0){const deserters=Math.min(c.troops,Math.ceil(-c.supplies/2));c.troops-=deserters;c.supplies=0;note(s,`${c.name} could not pay upkeep: ${deserters} soldiers returned to civilian life.`,'danger');}
   }
-  function ai(s){
+  function ai(s,choices=[]){
     const c=s.enemy,p=s.player;let budget=s.difficulty==='relaxed'?2:3;
     if(s.difficulty==='formidable')c.supplies+=8;
     while(budget>0&&!s.winner){
       let key;
       if(c.hp<c.maxHp*.65&&!reason(s,c,'repair'))key='repair';
       else if(c.troops<Math.max(18,p.troops*.85)&&!reason(s,c,'recruit'))key='recruit';
-      else if(s.year>=5&&c.troops>=10&&power(c)>power(p,true)*(c.hp<45||s.year-(s.lastBattle||5)>=5?.85:1.12)&&!c.didAttack){fight(s,c,p);c.didAttack=true;budget--;continue;}
+      else if(s.year>=5&&c.troops>=10&&power(c)>power(p,true)*(c.hp<45||s.year-(s.lastBattle||5)>=5?.85:1.12)&&!c.didAttack){fight(s,c,p);choices.push('attack');c.didAttack=true;budget--;continue;}
       else if(c.workshop<Math.min(6,Math.ceil(s.year/4))&&!reason(s,c,'workshop'))key='workshop';
       else if(c.pop>capacity(c)-12&&!reason(s,c,'farm'))key='farm';
       else if(c.era<4&&c.lab<Math.min(7,Math.ceil(s.year/3))&&!reason(s,c,'lab'))key='lab';
       else if(c.troops<Math.max(30,p.troops*1.3)&&!reason(s,c,'recruit'))key='recruit';
       else {const options=['recruit','lab','workshop','farm','wall'].filter(k=>(k!=='lab'||c.era<4)&&!reason(s,c,k));key=options[Math.floor(rand(s)*options.length)];}
-      if(!key||!invest(s,c,key))break;budget--;
+      if(!key||!invest(s,c,key))break;choices.push(key);budget--;
     }
     delete c.didAttack;
   }
   function endTurn(s){
     if(s.winner)return false;
+    const year=s.year,playerChoices=(s.plan||[]).map(entry=>entry.key),enemyChoices=[];
+    s.yearEvents=[];
     s.plan=[];
     if(s.pendingAttack){s.pendingAttack=false;s.attacked=true;fight(s,s.player,s.enemy);}
-    if(s.winner)return true;
-    ai(s);if(s.winner)return true;
-    s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;s.actions=3;s.attacked=false;
+    if(!s.winner)ai(s,enemyChoices);
+    const harvested=!s.winner;
+    if(harvested){s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;s.actions=3;s.attacked=false;}
+    s.history=s.history||[];
+    s.history.push({year,harvested,result:s.winner||'ongoing',playerChoices,enemyChoices,events:s.yearEvents,
+      player:JSON.parse(JSON.stringify(s.player)),enemy:JSON.parse(JSON.stringify(s.enemy))});
+    delete s.yearEvents;
     return true;
   }
   const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,reason,act,attackReason,attack,undo,clearPlan,endTurn};

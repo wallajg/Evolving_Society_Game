@@ -1,9 +1,29 @@
 'use strict';
-const E=window.Epoch, $=id=>document.getElementById(id), KEY='epoch-campaign-v1';
+const E=window.Epoch, R=window.EpochReports, $=id=>document.getElementById(id), KEY='epoch-campaign-v1', ARCHIVE_KEY='epoch-campaign-records-v1';
 let state, toastTimer, resultShown=false;
+let archives=[];
+try{const saved=JSON.parse(localStorage.getItem(ARCHIVE_KEY));if(Array.isArray(saved))archives=saved.filter(item=>item.id&&Array.isArray(item.history));}catch{}
 try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version===1&&saved.player&&saved.enemy&&saved.year>=1&&Number.isFinite(saved.actions)&&E.ERAS[saved.player.era]&&E.ERAS[saved.enemy.era])state=saved;}catch{}
 state=state||E.create();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));$('save-status').textContent='Saved on this device';}catch{$('save-status').textContent='Saving unavailable';$('campaign-status').textContent='Keep this tab open · Saving unavailable';}}
+function identifyCampaign(){
+  if(!state.campaignId)state.campaignId=crypto.randomUUID();
+  if(!state.loggedAt)state.loggedAt=new Date().toISOString();
+  if(!state.loggingFromYear)state.loggingFromYear=state.year;
+}
+identifyCampaign();
+function save(){
+  archives=R.upsert(archives,R.summary(state));
+  try{localStorage.setItem(KEY,JSON.stringify(state));localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archives));$('save-status').textContent='Saved on this device';$('records-storage').textContent='Logs are saved in this browser. Download CSV files to keep a permanent copy.';}
+  catch{$('save-status').textContent='Saving unavailable';$('campaign-status').textContent='Keep this tab open · Saving unavailable';$('records-storage').textContent='Could not save locally. Download all campaigns now to preserve your records.';}
+}
+function downloadCsv(all=false){
+  const reports=all?archives:[R.summary(state)];
+  if(!reports.some(report=>report.history.length)){toast('Commit a year to record its results first.');return;}
+  const blob=new Blob([R.csv(reports)],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=all?'epoch-all-campaigns.csv':`epoch-campaign-${state.campaignId}.csv`;
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  toast('CSV download started');
+}
 function toast(text){$('toast').textContent=text;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2400);}
 const icons={farm:'♧',workshop:'⚒',lab:'✧',recruit:'⚔',wall:'▥',repair:'✚'};
 function card(c,enemy){return `<div class="civ-title"><strong>${c.name}</strong><span>${enemy?'RIVAL':'YOU'}</span></div><div class="hp-line"><span>Capital health</span><span>${c.hp} / ${c.maxHp}</span></div><div class="bar"><i style="width:${c.hp/c.maxHp*100}%"></i></div><div class="civ-stats"><div><strong>${c.pop}</strong><span>Population</span></div><div><strong>${c.troops}</strong><span>Soldiers</span></div><div><strong>${Math.round(E.power(c))}</strong><span>Army power</span></div></div><div class="weapon">${E.ERAS[c.era].weapon} · Defense ${Math.round(E.power(c,true))}</div>`;}
@@ -41,7 +61,12 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('research-rate').textContent=`+${E.research(p)} knowledge / year`;$('era-track').innerHTML=E.ERAS.map((a,i)=>`<div class="era ${i<=p.era?'active':''}"><strong>${a.name}</strong><small>${i===p.era?'Current age':i<p.era?'Discovered':a.threshold+' knowledge'}</small></div>`).join('');$('research-progress').textContent=p.era<4?`${p.knowledge} / ${E.ERAS[p.era+1].threshold} knowledge to the next age`:`${p.knowledge} knowledge · All ages discovered`;
  $('map-caption').textContent=`Population +${E.growth(p)} / year · ${p.pop} of ${E.capacity(p)} capacity · ${p.pop-p.troops} working citizens`;
  $('chronicle').innerHTML=state.log.slice(0,12).map(l=>`<div class="log-entry ${l.kind}"><time>YEAR ${l.year}</time>${l.text}</div>`).join('');
- save();if(state.winner&&!resultShown){resultShown=true;const win=state.winner==='player';$('result-eyebrow').textContent=`CAMPAIGN COMPLETE · YEAR ${state.year}`;$('result-title').textContent=win?'An empire rises.':'An empire falls.';$('result-text').textContent=win?`The Ember capital has fallen. Your ${E.ERAS[p.era].name} civilization has claimed the Riverlands with ${p.pop} people and ${p.troops} soldiers remaining.`:`The Ember Dominion has taken your capital. Your people reached the ${E.ERAS[p.era].name}. Try an earlier military buildup or invest more in research.`;$('result-dialog').showModal();}}
+ save();
+ const yearCount=state.history?.length||0,totalYears=archives.reduce((n,c)=>n+c.history.length,0),campaignCount=archives.filter(c=>c.history.length).length;
+ $('records-summary').textContent=`This campaign: ${yearCount} recorded year${yearCount===1?'':'s'} · All campaigns: ${totalYears} years across ${campaignCount} campaign${campaignCount===1?'':'s'}`;
+ $('records-coverage').textContent=state.loggingFromYear>1?`Logging began in year ${state.loggingFromYear}; earlier yearly totals are unavailable.`:'Each row records a committed year after battles and, if the campaign continues, growth, income, and research. Uncommitted choices are excluded.';
+ $('download-current').disabled=$('download-result').disabled=!yearCount;$('download-all').disabled=!totalYears;
+ if(state.winner&&!resultShown){resultShown=true;const win=state.winner==='player';$('result-eyebrow').textContent=`CAMPAIGN COMPLETE · YEAR ${state.year}`;$('result-title').textContent=win?'An empire rises.':'An empire falls.';$('result-text').textContent=win?`The Ember capital has fallen. Your ${E.ERAS[p.era].name} civilization has claimed the Riverlands with ${p.pop} people and ${p.troops} soldiers remaining.`:`The Ember Dominion has taken your capital. Your people reached the ${E.ERAS[p.era].name}. Try an earlier military buildup or invest more in research.`;$('result-dialog').showModal();}}
  function investmentReason(key){
    if(state.winner)return 'Campaign complete — start a new campaign.';
    if(state.actions<=0)return state.plan?.length?'All decisions planned. Undo a choice or commit.':'No decisions left. Commit to begin a new year.';
@@ -62,5 +87,8 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('help').addEventListener('click',()=>$('help-dialog').showModal());$('new-game').addEventListener('click',()=>{$('difficulty').value=state.difficulty;$('new-dialog').showModal();});
  document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
  $('play-again').addEventListener('click',()=>{$('result-dialog').close();$('new-dialog').showModal();});
- $('start').addEventListener('click',()=>{state=E.create($('difficulty').value);resultShown=false;$('new-dialog').close();render();toast('Your new campaign has begun');});
+ $('start').addEventListener('click',()=>{const previous=R.summary(state);if(!state.winner)previous.status='Ended early';archives=R.upsert(archives,previous);state=E.create($('difficulty').value);identifyCampaign();resultShown=false;$('new-dialog').close();render();toast('New campaign begun. Previous yearly records are kept.');});
+ $('download-current').addEventListener('click',()=>downloadCsv());
+ $('download-result').addEventListener('click',()=>downloadCsv());
+ $('download-all').addEventListener('click',()=>downloadCsv(true));
  render();
