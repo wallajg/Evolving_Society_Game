@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const E=require('./dist/engine.js');
 const R=require('./dist/reports.js');
+const Y=require('./dist/year-recap.js');
 let s=E.create('standard',42);
 assert.equal(E.attack(s),false,'Truce prevents attacks');
 for(const key of ['workshop','lab'])assert(E.act(s,key));
@@ -92,6 +93,22 @@ const exportState=E.create();exportState.campaignId='incremental';exportState.lo
 const exportRows=parseCsv(R.csv([R.summary(exportState)])),exportHeader=exportRows[0];assert.equal(exportRows[1][exportHeader.indexOf('player_supplies_invested')],'7');assert.equal(exportRows[1][exportHeader.indexOf('player_workshop_funding')],'7');assert(exportRows[1][exportHeader.indexOf('player_choices')].includes('(7 supplies)'));
 assert.equal(R.choiceText('workshop'),'Build a workshop','Old CSV records still render');
 console.log('Incremental funding, limits, proportional budget, repair caps, save migration, and CSV amounts passed.');
+// Recaps use the committed baseline and structured battle results, not guessed events.
+const peaceful=E.create('standard',213);E.act(peaceful,'farm',24);const beforePeace=Y.capture(peaceful);assert.equal(beforePeace.player.farm,0);E.endTurn(peaceful);
+const peaceRecap=Y.build(beforePeace,peaceful);assert.equal(peaceRecap.completedYear,1);assert.equal(peaceRecap.nextYear,2);assert.equal(peaceRecap.battles.length,0);assert(peaceRecap.player.projects.includes('1 new farm'));assert.equal(peaceRecap.player.stats[0][1],42);
+const war=E.create('standard',214);war.year=5;war.player.pop=110;war.player.troops=100;war.enemy.troops=0;war.enemy.hp=1;
+const beforeWar=Y.capture(war);E.attack(war);E.endTurn(war);const warRecap=Y.build(beforeWar,war);assert.equal(warRecap.winner,'player');assert.equal(warRecap.nextYear,5);assert.equal(warRecap.battles.length,1);
+assert.equal(warRecap.battles[0].capitalDamage,1,'Recap reports actual health lost, including overkill');assert.equal(warRecap.battles[0].capitalHealth,0);assert.equal(warRecap.battles[0].attackerTroops,100);
+const defeat=E.create('standard',215);defeat.year=5;defeat.player.troops=0;defeat.player.hp=1;defeat.enemy.troops=100;defeat.enemy.pop=110;E.endTurn(defeat);assert.equal(defeat.history[0].battles[0].attacker,'enemy');
+function clockHarness(){let next=0;const pending=new Map();return {setTimer(fn){const id=++next;pending.set(id,fn);return id;},clearTimer(id){pending.delete(id);},drain(){while(pending.size){const [id,fn]=pending.entries().next().value;pending.delete(id);fn();}},count(){return pending.size;}};}
+for(const model of [peaceRecap,warRecap]){
+ const clock=clockHarness(),steps=[];let finished=0;const source=JSON.stringify(model);
+ const playback=Y.play(model,{...clock,stage:step=>steps.push(step.kind),complete:()=>finished++});clock.drain();playback.skip();
+ assert.deepEqual(steps,model.battles.length?['dusk','battle','growth']:['dusk','growth']);assert.equal(finished,1);assert.equal(JSON.stringify(model),source,'Animations never mutate campaign results');
+}
+for(const method of ['skip','cancel']){const clock=clockHarness();let finished=0;const playback=Y.play(warRecap,{...clock,stage(){},complete:()=>finished++});playback[method]();playback[method]();clock.drain();assert.equal(finished,method==='skip'?1:0);assert.equal(clock.count(),0);}
+{const clock=clockHarness();let finished=0,stages=0;Y.play(warRecap,{...clock,reducedMotion:true,stage:()=>stages++,complete:()=>finished++});assert.equal(stages,0);assert.equal(finished,1);assert.equal(clock.count(),0);}
+console.log('Peaceful, battle, victory/defeat, skip/cancel, and reduced-motion recaps passed.');
 console.log('Yearly snapshots, both final outcomes, archive persistence, and CSV round-trip checks passed.');
 console.log('Rules, resource invariants, both victory paths, and 90 complete campaigns passed.');
 for(const [k,v]of Object.entries(results))console.log(k,JSON.stringify({wins:v.wins,losses:v.losses,minYears:Math.min(...v.years),maxYears:Math.max(...v.years)}));

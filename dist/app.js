@@ -1,6 +1,6 @@
 'use strict';
 const E=window.Epoch, R=window.EpochReports, $=id=>document.getElementById(id), KEY='epoch-campaign-v1', ARCHIVE_KEY='epoch-campaign-records-v1';
-let state, toastTimer, resultShown=false;
+let state, toastTimer, resultShown=false, transitioning=false;
 let archives=[];
 const selectedAmounts={};
 const budgetText=value=>String(Math.floor(value*1000+1e-7)/1000);
@@ -37,7 +37,7 @@ function house(x,y,era,color,scale=1){
  else shape=`<path d="m-20-34 20-11 20 11v51L0 28-20 17Z" fill="${color}"/><path d="M0-45 20-34v51L0 28Z" fill="#607b76"/><path d="m-20-34 20-11 20 11L0-23Z" fill="#c1c9af"/>${[-20,-7,6].map(v=>`<path d="m-14 ${v} 7 3v7l-7-3Zm21 3 7-4v7l-7 4Z" fill="#d6d69c"/>`).join('')}${era===3?'<path d="M-28 9v-52l7-4V6Z" fill="#84948a"/><ellipse cx="-25" cy="-53" rx="8" ry="6" fill="#bec7b5" opacity=".2"/>':''}`;
  return `<g transform="translate(${x} ${y}) scale(${scale})"><ellipse cy="18" rx="32" ry="12" fill="#122c28" opacity=".25"/>${shape}</g>`;
 }
-function village(c,x,y,enemy){let buildings='';const pos=[[-35,4],[20,-5],[-5,30],[56,22],[-65,30],[40,49],[-40,60],[0,-36]];const count=Math.min(8,3+c.era+Math.floor((c.workshop+c.farm)/3));for(let i=0;i<count;i++)buildings+=house(pos[i][0],pos[i][1],c.era,enemy?'#c1a68a':'#c2c59b',i===1?1.2:.8);return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="25" rx="110" ry="57" fill="${enemy?'#a58d66':'#94a66e'}" opacity=".17"/><path d="M-78 31Q0-10 79 33M-10-25 10 80" stroke="#c4bb80" opacity=".2" fill="none" stroke-width="10"/>${c.farm?'<path d="m-88 45 35 18-22 15-35-18Z" fill="#8c965b"/><path d="m-98 60 34 17m-28-22 34 17m-28-22 34 17" stroke="#4e6845" stroke-width="3"/>':''}${buildings}<path d="M74 9v-62" stroke="#c7c5a2" stroke-width="3"/><path d="m75-52 28 4-7 10-21-2Z" fill="${enemy?'#db9a78':'#b9df9a'}"/>${c.wall?'<path d="M-95 25v18l90 45 105-48V22M-95 33l90 45 105-48" stroke="#a0ac8f" opacity=".7" stroke-width="6" fill="none"/>':''}</g>`;}
+function village(c,x,y,enemy){let buildings='';const pos=[[-35,4],[20,-5],[-5,30],[56,22],[-65,30],[40,49],[-40,60],[0,-36],[-83,-6],[80,-9],[-13,71],[69,65]];const count=Math.min(12,3+c.era+Math.max(0,Math.floor((c.pop-42)/18))+c.workshop+c.farm+c.lab);for(let i=0;i<count;i++)buildings+=house(pos[i][0],pos[i][1],c.era,enemy?'#c1a68a':'#c2c59b',i===1?1.2:.8);return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="25" rx="110" ry="57" fill="${enemy?'#a58d66':'#94a66e'}" opacity=".17"/><path d="M-78 31Q0-10 79 33M-10-25 10 80" stroke="#c4bb80" opacity=".2" fill="none" stroke-width="10"/>${c.farm?'<path d="m-88 45 35 18-22 15-35-18Z" fill="#8c965b"/><path d="m-98 60 34 17m-28-22 34 17m-28-22 34 17" stroke="#4e6845" stroke-width="3"/>':''}${buildings}<path d="M74 9v-62" stroke="#c7c5a2" stroke-width="3"/><path d="m75-52 28 4-7 10-21-2Z" fill="${enemy?'#db9a78':'#b9df9a'}"/>${c.wall?'<path d="M-95 25v18l90 45 105-48V22M-95 33l90 45 105-48" stroke="#a0ac8f" opacity=".7" stroke-width="6" fill="none"/>':''}</g>`;}
 function drawWorld(){let trees='';const positions=[[45,160],[70,198],[96,155],[139,208],[65,266],[115,294],[178,282],[244,302],[305,183],[313,252],[352,108],[406,86],[460,118],[523,160],[660,170],[701,206],[725,269],[668,300],[611,297],[542,270],[482,294],[788,185],[774,310],[30,313],[398,280]];positions.forEach(([x,y],i)=>trees+=tree(x,y,.5+(i%4)*.15));
  $('world').innerHTML=`<svg viewBox="0 0 820 350" role="img" aria-label="Two growing settlements on opposite banks of a river"><defs><linearGradient id="land" x2="0" y2="1"><stop stop-color="#2c4640"/><stop offset="1" stop-color="#3a5545"/></linearGradient><linearGradient id="water" x2="1" y2="1"><stop stop-color="#355f64"/><stop offset="1" stop-color="#1e414b"/></linearGradient><pattern id="grain" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="5" cy="8" r=".8" fill="#d4d7a4" opacity=".12"/><circle cx="20" cy="23" r=".6" fill="#d4d7a4" opacity=".16"/></pattern></defs><path fill="url(#land)" d="M0 0h820v350H0z"/><path d="m0 67 74-53 52 43 50-39 79 50 72-62 82 54 54-31 48 39 71-43 57 45 56-34 125 71V0H0Z" fill="#253c38"/><path d="m0 97 74-51 54 40 42-22 100 48 68-44 65 35 63-42 61 46 65-39 87 49 58-39 83 60" stroke="#51654d" opacity=".3" fill="none"/><path d="M401-10c-110 83 82 120 21 187s-57 104-22 183h81c-76-84-30-111 13-179S391 68 468-10Z" fill="#6b7c60" opacity=".5"/><path d="M414-10c-102 83 85 120 23 187s-56 104-9 183h34c-66-84-20-111 22-179S397 68 454-10Z" fill="url(#water)"/><path d="M430 8c-48 69 83 123 27 180s-40 116-13 143" stroke="#7dafa7" stroke-width="1" stroke-dasharray="24 20" fill="none" opacity=".35"/><path d="M0 0h820v350H0z" fill="url(#grain)"/>${trees}<path d="m285 235 98 10m103-16 58-14" stroke="#c3b47a" stroke-width="4" stroke-dasharray="4 7" opacity=".3"/><g transform="translate(416 238) rotate(-15)"><path d="M-35-8h83v28h-83Z" fill="#9c9470"/><path d="M-35-10h83m-83 31h83" stroke="#c4bc91" stroke-width="3"/><path d="M-23-8v28m14-28v28m14-28v28m14-28v28m14-28v28" stroke="#485b4b" stroke-width="2"/></g>${village(state.player,230,218,false)}${village(state.enemy,605,209,true)}<g transform="translate(762 48)" fill="none" stroke="#aabb9b" opacity=".6"><path d="M0-14v28m-14-14h28m-14-14 5 14-5-4-5 4Z"/><text x="0" y="-21" text-anchor="middle" fill="#bbc7ad" stroke="none" font-size="9">N</text></g></svg>`;
 }
@@ -65,7 +65,7 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
    input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();chooseInvestment(key,input.valueAsNumber);}});
    refresh();return card;
  }));
- const why=E.attackReason(state);$('attack').disabled=false;$('attack').classList.toggle('unavailable',!!why);const ratio=E.power(p)/Math.max(1,E.power(e,true));$('attack-hint').textContent=why||`${ratio>1.3?'Favorable odds':ratio>.85?'Close battle':'Outmatched — build your army'}. Your power ${Math.round(E.power(p))} vs. defense ${Math.round(E.power(e,true))}.`;$('end-turn').disabled=!!state.winner;
+ const why=E.attackReason(state);$('attack').disabled=false;$('attack').classList.toggle('unavailable',!!why);const ratio=E.power(p)/Math.max(1,E.power(e,true));$('attack-hint').textContent=why||`${ratio>1.3?'Favorable odds':ratio>.85?'Close battle':'Outmatched — build your army'}. Your power ${Math.round(E.power(p))} vs. defense ${Math.round(E.power(e,true))}.`;$('end-turn').disabled=transitioning||!!state.winner;
  const plan=state.plan||[];
  $('plan-status').textContent=state.winner?'Campaign complete':plan.length?`${plan.length} pending choice${plan.length===1?'':'s'}`:'No choices planned';
  $('planned-choices').replaceChildren(...plan.map(entry=>{const li=document.createElement('li');li.textContent=R.choiceText(entry.amount===undefined?entry.key:entry);return li;}));
@@ -77,12 +77,14 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('chronicle').innerHTML=state.log.slice(0,12).map(l=>`<div class="log-entry ${l.kind}"><time>YEAR ${l.year}</time>${l.text}</div>`).join('');
  save();
  const yearCount=state.history?.length||0,totalYears=archives.reduce((n,c)=>n+c.history.length,0),campaignCount=archives.filter(c=>c.history.length).length;
+ const lastYear=state.history?.[state.history.length-1];$('year-arrival').hidden=!lastYear;$('year-arrival').textContent=lastYear?(state.winner?'Campaign complete in year '+lastYear.year:'Year '+state.year+' is underway · Year '+lastYear.year+' completed')+(lastYear.battles?.length?' · '+lastYear.battles.length+' battle'+(lastYear.battles.length===1?'':'s')+' fought':''):'';
  $('records-summary').textContent=`This campaign: ${yearCount} recorded year${yearCount===1?'':'s'} · All campaigns: ${totalYears} years across ${campaignCount} campaign${campaignCount===1?'':'s'}`;
  $('records-coverage').textContent=state.loggingFromYear>1?`Logging began in year ${state.loggingFromYear}; earlier yearly totals are unavailable.`:'Each row records a committed year after battles and, if the campaign continues, growth, income, and research. Uncommitted choices are excluded.';
  $('download-current').disabled=$('download-result').disabled=!yearCount;$('download-all').disabled=!totalYears;
- if(state.winner&&!resultShown){resultShown=true;const win=state.winner==='player';$('result-eyebrow').textContent=`CAMPAIGN COMPLETE · YEAR ${state.year}`;$('result-title').textContent=win?'An empire rises.':'An empire falls.';$('result-text').textContent=win?`The Ember capital has fallen. Your ${E.ERAS[p.era].name} civilization has claimed the Riverlands with ${p.pop} people and ${p.troops} soldiers remaining.`:`The Ember Dominion has taken your capital. Your people reached the ${E.ERAS[p.era].name}. Try an earlier military buildup or invest more in research.`;$('result-dialog').showModal();}}
+ if(state.winner&&!resultShown&&!transitioning){resultShown=true;const win=state.winner==='player';$('result-eyebrow').textContent=`CAMPAIGN COMPLETE · YEAR ${state.year}`;$('result-title').textContent=win?'An empire rises.':'An empire falls.';$('result-text').textContent=win?`The Ember capital has fallen. Your ${E.ERAS[p.era].name} civilization has claimed the Riverlands with ${p.pop} people and ${p.troops} soldiers remaining.`:`The Ember Dominion has taken your capital. Your people reached the ${E.ERAS[p.era].name}. Try an earlier military buildup or invest more in research.`;$('result-dialog').showModal();}}
  function decisionFeedback(message){$('decision-feedback').textContent=message;toast(message);}
  function chooseInvestment(key,amount){
+   if(transitioning)return;
    const why=E.investmentReason(state,key,amount);
    if(why){decisionFeedback(why);return;}
    if(E.act(state,key,amount)){selectedAmounts[key]=amount;render();decisionFeedback(amount+' supplies invested in '+E.ACTIONS[key].title.toLowerCase()+'. Undo is available until you commit.');}
@@ -91,7 +93,15 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('attack').addEventListener('click',()=>{const why=E.attackReason(state);if(why){decisionFeedback(why);return;}if(E.attack(state)){render();decisionFeedback('Attack planned. Commit to resolve the battle.');}});
  $('undo').addEventListener('click',()=>{if(E.undo(state)){render();toast('Last choice undone');}});
  $('clear-plan').addEventListener('click',()=>{if(E.clearPlan(state)){render();toast('Plan cleared. Supplies and decisions restored.');}});
- $('end-turn').addEventListener('click',()=>{E.endTurn(state);render();});
+ $('end-turn').addEventListener('click',()=>{
+   if(transitioning||state.winner)return;
+   transitioning=true;const before=EpochRecap.capture(state);
+   E.endTurn(state);save();render();
+   EpochYearView.show(before,state,village,()=>{
+     transitioning=false;render();
+     if(!state.winner){$('year').scrollIntoView({behavior:'instant',block:'center'});$('end-turn').focus({preventScroll:true});toast('Year '+state.year+' has begun. Your next decisions await.');}
+   });
+ });
  $('help').addEventListener('click',()=>$('help-dialog').showModal());$('new-game').addEventListener('click',()=>{$('difficulty').value=state.difficulty;$('new-dialog').showModal();});
  document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
  $('play-again').addEventListener('click',()=>{$('result-dialog').close();$('new-dialog').showModal();});
@@ -99,4 +109,5 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('download-current').addEventListener('click',()=>downloadCsv());
  $('download-result').addEventListener('click',()=>downloadCsv());
  $('download-all').addEventListener('click',()=>downloadCsv(true));
+ EpochYearView.init();
  render();

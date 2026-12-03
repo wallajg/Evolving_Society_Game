@@ -96,12 +96,15 @@
   function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.pendingAttack)return 'Attack planned — resolves when you commit';if(s.attacked)return 'Already attacked this year';if(Math.round(s.actions*WORK)<WORK)return 'Reserve 1 full decision for an attack';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
   function fight(s,a,d){
     s.lastBattle=s.year;
+    const attackerTroops=a.troops,defenderTroops=d.troops;
     const atk=power(a)*(0.92+rand(s)*.16),def=power(d,true)*(0.92+rand(s)*.16);
     const lostA=Math.min(a.troops,Math.max(1,Math.ceil(d.troops*.20*ERAS[d.era].power/ERAS[a.era].power)));
     const lostD=Math.min(d.troops,Math.max(1,Math.ceil(a.troops*.23*ERAS[a.era].power/ERAS[d.era].power/(1+d.wall*.12))));
     const damage=atk>def*.85?Math.min(140,Math.max(8,Math.round((atk-def*.65)*.9))):0;
+    const capitalDamage=Math.min(d.hp,damage);
     a.troops-=lostA;a.pop-=lostA;d.troops-=lostD;d.pop-=lostD;d.hp=Math.max(0,d.hp-damage);
-    note(s,`${a.name} attacked: ${lostA} attackers and ${lostD} defenders lost. ${damage?`${d.name}'s capital took ${damage} damage.`:'The defenders held the line.'}`,a===s.player?'battle':'danger');
+    if(s.yearBattles)s.yearBattles.push({attacker:a===s.player?'player':'enemy',attackerName:a.name,defenderName:d.name,attackerEra:a.era,defenderEra:d.era,attackerTroops,defenderTroops,lostAttackers:lostA,lostDefenders:lostD,capitalDamage,capitalHealth:d.hp});
+    note(s,`${a.name} attacked: ${lostA} attackers and ${lostD} defenders lost. ${capitalDamage?`${d.name}'s capital took ${capitalDamage} damage.`:'The defenders held the line.'}`,a===s.player?'battle':'danger');
     if(d.hp===0){s.winner=a===s.player?'player':'enemy';note(s,`${a.name} has won the campaign!`, 'era');}
   }
   function attack(s){if(attackReason(s))return false;remember(s,'attack');s.actions=(Math.round(s.actions*WORK)-WORK)/WORK;s.pendingAttack=true;return true;}
@@ -130,16 +133,16 @@
   function endTurn(s){
     if(s.winner)return false;
     const year=s.year,playerChoices=(s.plan||[]).map(entry=>({key:entry.key,amount:entry.amount??(ACTIONS[entry.key]?.cost||0)})),enemyChoices=[];
-    s.yearEvents=[];
+    s.yearEvents=[];s.yearBattles=[];
     s.plan=[];
     if(s.pendingAttack){s.pendingAttack=false;s.attacked=true;fight(s,s.player,s.enemy);}
     if(!s.winner)ai(s,enemyChoices);
     const harvested=!s.winner;
     if(harvested){s.year++;harvest(s,s.player);harvest(s,s.enemy);delete s.player.repaired;delete s.enemy.repaired;delete s.player.repairSpent;delete s.enemy.repairSpent;s.actions=3;s.attacked=false;}
     s.history=s.history||[];
-    s.history.push({year,harvested,result:s.winner||'ongoing',playerChoices,enemyChoices,events:s.yearEvents,
+    s.history.push({year,harvested,result:s.winner||'ongoing',playerChoices,enemyChoices,events:s.yearEvents,battles:s.yearBattles,
       player:JSON.parse(JSON.stringify(s.player)),enemy:JSON.parse(JSON.stringify(s.enemy))});
-    delete s.yearEvents;
+    delete s.yearEvents;delete s.yearBattles;
     return true;
   }
   const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,funding,unitCost,maxInvestment,investmentReason,reason,act,attackReason,attack,undo,clearPlan,endTurn};
