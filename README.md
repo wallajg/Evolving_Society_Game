@@ -1,23 +1,99 @@
 # Epoch — Rival Civilizations
 
-A standalone, turn-based civilization strategy game. Open `dist/index.html` in a browser, or run `node serve.cjs` and visit http://127.0.0.1:4173.
+**Build a village. Advance through the ages. Defeat a rival empire.**
 
-Invest three decisions per year into population, economy, research, soldiers, and fortifications. Advance through five ages and reduce the computer capital to zero health. There is no timer. Progress saves in local browser storage. New campaign replaces that save; three difficulty settings are available.
+Epoch is a browser-based, turn-based strategy game in which you lead the **Dawn Republic** against the computer-controlled **Ember Dominion**. Starting with a small Stone Age settlement, you balance population growth, economic development, scientific research, and military strength. Your objective is to reduce the rival capital’s health to zero before your own capital falls.
 
-Game rules and deterministic random combat are in `dist/engine.js`; interface and procedural SVG settlements are in `dist/app.js`. No runtime packages or build step are required. Google Fonts is optional; the game works offline with fallback fonts.
+This repository, `Evolving_Society_Game`, contains the complete game, its local server, and its automated tests. The game makes the relationship between investment and societal development visible: farms support more people, workshops fund expansion, research unlocks stronger weapons, and armies compete for survival. There is no timer, so you can consider and revise your plan before committing each year.
 
-Selections now form an undoable yearly plan. Investment effects appear as a preview; Undo last or Clear plan restores supplies, decisions, and previous stats. Attacks are queued and resolve after all investments when Commit & end year is pressed. Committed turns cannot be undone. Pending plans and their undo history survive a reload. Existing saves remain compatible; choices made in the earlier release are retained as the starting point for new plans.
+## Play locally
 
-Run `node test.cjs` to verify game rules and simulate complete campaigns.
+You need a modern browser. The included local server and tests also require Node.js. There are no packages to install and no build step.
 
-Campaign records are logged automatically for each committed year, including the final victory or defeat. Each immutable row captures both societies after combat and, for continuing campaigns, the growth/income/research that prepares the next year. Uncommitted and undone choices are excluded. Player and computer decisions, battle and era events, population, supplies, knowledge, weapons, military power, health, and buildings are exported.
+```sh
+git clone https://github.com/wallajg/Evolving_Society_Game.git
+cd Evolving_Society_Game
+node serve.cjs
+```
 
-Investments accept any positive whole number of supplies, with − / + and Max controls. The maximum respects treasury, remaining yearly work, eight required civilian workers, five fortification levels, and repair limits. Full farm/workshop/lab/recruitment/fortification/repair budgets cost 24/28/26/18/24/20 supplies per decision respectively; smaller investments consume proportional decision budget. Integer work ticks prevent rounding exploits. Attacks still require a full decision.
+Open **http://127.0.0.1:4173** in your browser. Stop the server with **Ctrl+C**.
 
-Funding carries across years until a farm (24), workshop (28), research center (26), soldier (3), or fortification (24) completes. Partial projects give no benefits until completion. Repairs restore two health per supply, limited to missing health and 20 supplies per year. Undo restores funding and fractional decision budget. Older saves and CSV history remain readable; new CSV rows include exact investment amounts, total spending, and unfinished funding for both societies.
+You can also open `dist/index.html` directly, although the local server gives saves a consistent browser origin. The game uses plain HTML, CSS, JavaScript, and procedural SVG artwork. Google Fonts is optional; fallback fonts are provided.
 
-Committing a year now opens an animated recap: dusk, actual battles, then village development and the next year's announcement. Both societies show population, soldiers, knowledge, capital health, new buildings, and era changes. Battles use structured results recorded by the engine and show troop losses and actual capital damage. Peaceful years take about 2.25 seconds, plus 1.65 seconds per battle, before the review screen. Continue returns to planning; Skip animation jumps to the review, and Escape closes it. Campaign-ending recaps lead to the victory/defeat screen without announcing a nonexistent next year.
+## How to play
 
-The simulation commits and saves exactly once before playback. Animation does not affect combat randomness, investment rules, or CSV records. Animation can be disabled with Animate year changes; system reduced-motion preferences also skip movement. A persistent year-complete banner remains visible after the recap.
+1. **Plan your investments.** Each year provides three units of decision budget. Enter a whole-number supply amount, use the minus/plus controls, or choose Max.
+2. **Revise your choices.** Statistics preview your investments immediately. Undo last or Clear plan restores supplies and decision budget before you commit.
+3. **Prepare for conflict.** A four-year truce gives both societies time to develop. Starting in year five, you can plan one attack per year, using one full decision.
+4. **Commit the year.** Your attack, if planned, resolves after your investments. The computer then acts. If the campaign continues, both societies receive income, population growth, and research.
+5. **Review the results.** Watch the villages develop and battles unfold, then review the changes before continuing to the next year.
 
-Use Campaign records to download the current campaign or all campaigns as UTF-8 CSV (with a BOM for Excel, quoted fields, and CRLF rows). Starting a new campaign retains previous yearly records, marking unfinished campaigns as ended early. Records persist in this browser's local storage, not across devices or browsers. Downloads are permanent copies; the app cannot silently append to a file on disk. Existing saves begin logging at their current year; historical totals cannot be reconstructed. Local storage failures display a prompt to download the records before closing the tab.
+Committed years cannot be undone. The campaign ends when either capital falls.
+
+### Investment choices
+
+All six investments appear in the council, with Plan attack below them.
+
+| Decision | Investment | Benefit |
+| --- | --- | --- |
+| Cultivate land | 24 supplies per farm | More population capacity and annual growth |
+| Build a workshop | 28 supplies per workshop | More annual supply income |
+| Invest in discovery | 26 supplies per research center | More knowledge each year |
+| Recruit soldiers | 3 supplies per soldier | A larger army, with ongoing supply upkeep |
+| Fortify capital | 24 supplies per fortification | Better defense and more capital health |
+| Restore capital | 1 supply per 2 health | Repairs damage, up to 20 supplies per year |
+
+Investments can be incremental. For example, investing 12 supplies in a farm uses half a decision and funds half the project. Unfinished funding carries into later years; benefits begin when a project is completed. Max respects your supplies, remaining decision budget, and population, fortification, or repair limits.
+
+### Evolution and the rival
+
+Both civilizations progress through the **Stone, Bronze, Iron, Industrial, and Modern Ages**. Research thresholds are 60, 170, 340, and 600 total knowledge. Advancing equips existing soldiers with stronger weapons automatically and changes the settlement’s appearance.
+
+- **Relaxed:** the rival has two decisions per year.
+- **Standard:** both societies use the same resource rules and three decisions per year.
+- **Formidable:** the rival also receives eight extra supplies per year.
+
+Combat includes a small seeded random variation. Military strength depends on troop numbers, technological age, and defensive fortifications.
+
+## Year recaps and campaign records
+
+Year transitions show dusk, battles actually fought, and village development. The recap reports real casualties, capital damage, new buildings, age changes, and before-and-after statistics for both societies. Skip animation jumps to the summary; Escape closes the recap. You can disable animation, and the game respects the system’s reduced-motion preference.
+
+The simulation commits and saves before animation starts. Skipping an animation never runs another turn or changes battle results.
+
+Progress, pending choices, and campaign records are saved in this browser’s local storage. Starting a new campaign replaces the active game but keeps previous yearly records for export. Saves do not synchronize across browsers or devices; clearing browser storage can remove them.
+
+Use **Download current campaign CSV** or **Download all campaigns CSV** to keep a permanent copy. Each row captures a committed year, including both societies’ decisions, resources, population, technology, military strength, buildings, unfinished funding, and events. The final victory or defeat is recorded too. Exports use UTF-8 with an Excel-friendly BOM, quoted fields, and CRLF line endings. The game downloads a new file; it does not silently append to an existing file on disk.
+
+## Code structure
+
+The rules, interface, reports, and animation playback are separated so presentation changes do not alter the simulation.
+
+| File | Purpose |
+| --- | --- |
+| `dist/index.html` | Page structure, council controls, and dialogs |
+| `dist/style.css` | Responsive layout, visual styling, and animations |
+| `dist/engine.js` | Game state, investments, undo, computer strategy, combat, progression, and yearly snapshots |
+| `dist/app.js` | Browser events, rendering, SVG villages, local saves, and CSV downloads |
+| `dist/reports.js` | Campaign archive helpers and CSV formatting |
+| `dist/year-recap.js` | Before-and-after recap data and cancellable playback scheduling |
+| `dist/year-view.js` | Animated village and battle scenes and the year summary dialog |
+| `test.cjs` | Rules, reporting, and recap tests plus simulated campaigns |
+| `serve.cjs` | Local HTTP server serving `dist/` on port 4173 |
+| `.openai/hosting.json` | Configuration for the existing hosted Site |
+
+The engine, reporting helpers, and recap scheduler run in Node.js without a browser. The interface uses browser APIs directly; there is no frontend framework, database, or game backend. Saved state includes the random seed. Fractional decision budgets use integer work units internally to avoid cumulative rounding errors.
+
+## Validate changes
+
+```sh
+node test.cjs
+```
+
+The suite checks incremental funding, resource limits, proportional budgets, repairs, undo, save compatibility, yearly snapshots, archive persistence, CSV round trips, battle outcomes, and recap skip/cancel behavior. It also simulates 90 complete campaigns across the three difficulty levels.
+
+For interface changes, also play through the affected controls in a browser and check desktop and narrow-screen layouts. Engine tests do not replace visual and interaction checks.
+
+## Hosting
+
+Deploy the contents of `dist/` to a static web host. Keep the files together so relative stylesheet and script paths resolve. The included `.openai/hosting.json` identifies the existing OpenAI Site; it is not required to run locally or host elsewhere. The local `serve.cjs` server is a development convenience, not a production hosting service.
