@@ -1,0 +1,7 @@
+.technology-panel{border-top:1px solid var(--line);margin-top:22px;padding-top:20px}
+.technology-panel h3{margin:0;font-size:16px}.technology-panel>p{font-size:14px;line-height:1.6;color:var(--muted)}
+.technology-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.technology-card{display:flex;flex-direction:column;padding:16px;border:1px solid #496453;border-radius:8px;background:#1b302b}
+.technology-card p{font-size:14px;line-height:1.6;color:var(--muted);margin:10px 0}
+.technology-card .technology-availability{color:var(--mint)}.technology-card button{margin-top:auto;min-height:44px}
+@media(max-width:800px){.technology-options{grid-template-columns:1fr}}
