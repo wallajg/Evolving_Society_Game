@@ -1,0 +1,15 @@
+.council-advisor{margin:18px 0;padding:20px;border:1px solid #4d7063;border-radius:9px;background:#172d2b;font-size:14px;line-height:1.6}
+.council-advisor h3{font-size:19px;margin:0 0 8px;color:var(--mint)}
+.council-advisor h4{font-size:16px;margin:18px 0 5px}
+.council-advisor p{margin:8px 0}.advisor-intro,.advisor-assumption{color:var(--muted)}
+.advisor-table{overflow-x:auto}.advisor-table table{width:100%;border-collapse:collapse;font-size:14px}
+.advisor-table caption{text-align:left;font-weight:700;padding:8px 0}
+.advisor-table th,.advisor-table td{padding:9px 12px;border-bottom:1px solid #3c5550;text-align:right}
+.advisor-table th:first-child{text-align:left}.advisor-table tbody th{font-weight:500}.advisor-table thead th{color:var(--muted)}
+.advisor-delta{display:inline-block;margin-left:4px;color:var(--mint)}
+.advisor-outlook{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.advisor-outlook>div{padding:12px;background:#203a32;border-radius:6px}.advisor-outlook dt{color:var(--muted)}
+.advisor-outlook dd{font-size:24px;font-weight:700;margin:4px 0 0}.advisor-attack{border-top:1px solid #3c5550;padding-top:2px}
+.advisor-notes{color:#efc399;padding-left:22px}.council-advisor summary{cursor:pointer;font-weight:600}.council-advisor summary:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
+.council-advisor li{margin:7px 0}
+@media(max-width:600px){.council-advisor{padding:14px}.advisor-outlook{grid-template-columns:repeat(2,minmax(0,1fr))}.advisor-table th,.advisor-table td{padding:8px 5px}.advisor-table th:first-child{width:46%}}

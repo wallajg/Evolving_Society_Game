@@ -65,6 +65,16 @@ Progress, pending choices, and campaign records are saved in this browser’s lo
 
 Use **Download current campaign CSV** or **Download all campaigns CSV** to keep a permanent copy. Each row captures a committed year, including both societies’ decisions, resources, population, technology, military strength, buildings, unfinished funding, and events. The final victory or defeat is recorded too. Exports use UTF-8 with an Excel-friendly BOM, quoted fields, and CRLF line endings. The game downloads a new file; it does not silently append to an existing file on disk.
 
+## Council advisor
+
+The council now includes a live comparison of your society before the pending plan and with the plan applied. It shows annual supply income, population growth, knowledge gain, army power, and capital defense. Add or undo an investment to see the comparison update; partially funded projects only improve these figures once completed.
+
+The next-year outlook projects supplies, population, knowledge, military power, and age **assuming the campaign continues without battles changing your society**. It accounts for population capacity, age advancement, army upkeep, and unpaid-upkeep desertions. Rival decisions, attacks, and further investments can change the actual result, so the forecast is conditional rather than a promise. Finished campaigns show no next-year outlook.
+
+The attack assessment compares the current armies with the combat strength variation included. Favorable strength does not guarantee a victory or a particular amount of capital damage. The advisor also explains blocked decisions and warns about population capacity, shrinking reserves, and incomplete projects. Forecasts do not modify saves, commit turns, or consume the random sequence used for combat.
+
+The feature is isolated in `dist/advisor.js` (pure calculations), `dist/advisor-view.js` (browser presentation), and `dist/advisor.css`. Run `node test-advisor.cjs` for comparison/undo, harvest order, action-limit, and state/random-purity tests, in addition to the existing `node test.cjs` suite.
+
 ## Code structure
 
 The rules, interface, reports, and animation playback are separated so presentation changes do not alter the simulation.
@@ -78,7 +88,10 @@ The rules, interface, reports, and animation playback are separated so presentat
 | `dist/reports.js` | Campaign archive helpers and CSV formatting |
 | `dist/year-recap.js` | Before-and-after recap data and cancellable playback scheduling |
 | `dist/year-view.js` | Animated village and battle scenes and the year summary dialog |
+| `dist/advisor.js` | Read-only plan comparisons and conditional next-year forecasts |
+| `dist/advisor-view.js`, `dist/advisor.css` | Council advisor presentation and responsive styling |
 | `test.cjs` | Rules, reporting, and recap tests plus simulated campaigns |
+| `test-advisor.cjs` | Advisor comparisons, forecasts, action limits, and state/random purity tests |
 | `serve.cjs` | Local HTTP server serving `dist/` on port 4173 |
 | `.openai/hosting.json` | Configuration for the existing hosted Site |
 
