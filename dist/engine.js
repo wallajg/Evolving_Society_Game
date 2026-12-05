@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const T=typeof module!=='undefined'?require('./technology.js'):root.EpochTechnology;
   const ERAS = [
     {name:'Stone Age', weapon:'Stone spears', threshold:0, power:1},
     {name:'Bronze Age', weapon:'Bronze blades', threshold:60, power:1.55},
@@ -20,9 +21,9 @@
   function rand(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
   function capacity(c){return 70+c.farm*25+c.era*20;}
   function growth(c){return Math.min(Math.max(0,capacity(c)-c.pop),3+c.farm*2+c.era);}
-  function income(c){return Math.floor(24+c.workshop*8+(c.pop-c.troops)*.18+c.era*5)-Math.ceil(c.troops*.22);}
-  function research(c){return 3+c.lab*6;}
-  function power(c,defense=false){return c.troops*ERAS[c.era].power*(defense?1+c.wall*.12:1);}
+  function income(c){return Math.floor(24+c.workshop*8+(c.pop-c.troops)*.18+c.era*5)-Math.ceil(c.troops*.22)+T.bonus(c,'income');}
+  function research(c){return 3+c.lab*6+T.bonus(c,'research');}
+  function power(c,defense=false){return c.troops*ERAS[c.era].power*(1+T.bonus(c,'power'))*(defense?1+c.wall*.12:1);}
   function note(s,text,kind='story'){s.log.unshift({year:s.year,text,kind});s.log=s.log.slice(0,65);if(s.yearEvents)s.yearEvents.push(text);}
   // Integer work ticks prevent repeated small investments from rounding past the yearly cap.
   const WORK=32760;
@@ -94,6 +95,12 @@
     return true;
   }
   function attackReason(s){if(s.winner)return 'Campaign complete';if(s.year<5)return 'Truce until year 5';if(s.pendingAttack)return 'Attack planned — resolves when you commit';if(s.attacked)return 'Already attacked this year';if(Math.round(s.actions*WORK)<WORK)return 'Reserve 1 full decision for an attack';if(s.player.troops<6)return 'Recruit at least 6 soldiers';return '';}
+  function technologyReason(s,key){return T.reason(s,s.player,key)||(Math.round(s.actions*WORK)<WORK?'Reserve 1 full decision for a specialization.':'');}
+  function chooseTechnology(s,key){
+    if(technologyReason(s,key))return false;
+    remember(s,'technology:'+key,T.cost(s.player));T.purchase(s,s.player,key);
+    s.actions=(Math.round(s.actions*WORK)-WORK)/WORK;return true;
+  }
   function fight(s,a,d){
     s.lastBattle=s.year;
     const attackerTroops=a.troops,defenderTroops=d.troops;
@@ -121,11 +128,18 @@
       if(c.hp<c.maxHp*.65&&!reason(s,c,'repair'))key='repair';
       else if(c.troops<Math.max(18,p.troops*.85)&&!reason(s,c,'recruit'))key='recruit';
       else if(s.year>=5&&c.troops>=10&&power(c)>power(p,true)*(c.hp<45||s.year-(s.lastBattle||5)>=5?.85:1.12)&&!c.didAttack){fight(s,c,p);choices.push('attack');c.didAttack=true;budget--;continue;}
-      else if(c.workshop<Math.min(6,Math.ceil(s.year/4))&&!reason(s,c,'workshop'))key='workshop';
-      else if(c.pop>capacity(c)-12&&!reason(s,c,'farm'))key='farm';
-      else if(c.era<4&&c.lab<Math.min(7,Math.ceil(s.year/3))&&!reason(s,c,'lab'))key='lab';
-      else if(c.troops<Math.max(30,p.troops*1.3)&&!reason(s,c,'recruit'))key='recruit';
-      else {const options=['recruit','lab','workshop','farm','wall'].filter(k=>(k!=='lab'||c.era<4)&&!reason(s,c,k));key=options[Math.floor(rand(s)*options.length)];}
+      else if(c.era>0){
+        const specialization=T.path(c)||(power(c)<power(p,true)?'military':c.lab>c.workshop?'science':'economy');
+        if(!T.reason(s,c,specialization)){
+          const amount=T.cost(c);T.purchase(s,c,specialization);budget--;
+          choices.push({key:'technology:'+specialization,amount});note(s,`${c.name} adopted ${T.label(c)}.`,'era');continue;
+        }
+      }
+      if(!key&&c.workshop<Math.min(6,Math.ceil(s.year/4))&&!reason(s,c,'workshop'))key='workshop';
+      else if(!key&&c.pop>capacity(c)-12&&!reason(s,c,'farm'))key='farm';
+      else if(!key&&c.era<4&&c.lab<Math.min(7,Math.ceil(s.year/3))&&!reason(s,c,'lab'))key='lab';
+      else if(!key&&c.troops<Math.max(30,p.troops*1.3)&&!reason(s,c,'recruit'))key='recruit';
+      else if(!key){const options=['recruit','lab','workshop','farm','wall'].filter(k=>(k!=='lab'||c.era<4)&&!reason(s,c,k));key=options[Math.floor(rand(s)*options.length)];}
       if(!key)break;const amount=defaultAmount(c,key);if(!invest(s,c,key,amount))break;choices.push({key,amount});budget--;
     }
     delete c.didAttack;
@@ -134,6 +148,7 @@
     if(s.winner)return false;
     const year=s.year,playerChoices=(s.plan||[]).map(entry=>({key:entry.key,amount:entry.amount??(ACTIONS[entry.key]?.cost||0)})),enemyChoices=[];
     s.yearEvents=[];s.yearBattles=[];
+    for(const choice of playerChoices.filter(c=>c.key.startsWith('technology:')))note(s,`${s.player.name} invested ${choice.amount} supplies in ${T.PATHS[choice.key.slice(11)].title}.`,'era');
     s.plan=[];
     if(s.pendingAttack){s.pendingAttack=false;s.attacked=true;fight(s,s.player,s.enemy);}
     if(!s.winner)ai(s,enemyChoices);
@@ -145,6 +160,6 @@
     delete s.yearEvents;delete s.yearBattles;
     return true;
   }
-  const api={ERAS,ACTIONS,create,capacity,growth,income,research,power,funding,unitCost,maxInvestment,investmentReason,reason,act,attackReason,attack,undo,clearPlan,endTurn};
+  const api={ERAS,ACTIONS,technology:T,technologyReason,chooseTechnology,create,capacity,growth,income,research,power,funding,unitCost,maxInvestment,investmentReason,reason,act,attackReason,attack,undo,clearPlan,endTurn};
   if(typeof module!=='undefined')module.exports=api;root.Epoch=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
