@@ -73,6 +73,16 @@ Charts use the same committed snapshots as CSV exports. Pending investments and 
 
 Expand **Battle and age milestones** for the event timeline, or **Exact yearly values** for an accessible data table. Empty campaigns show guidance until the first year is committed. Earlier saves without structured battle records use the recorded event text when available; years that were never logged cannot be reconstructed. Campaign selection and data remain local to the browser.
 
+## Council advisor
+
+The council now includes a live comparison of your society before the pending plan and with the plan applied. It shows annual supply income, population growth, knowledge gain, army power, and capital defense. Add or undo an investment to see the comparison update; partially funded projects only improve these figures once completed.
+
+The next-year outlook projects supplies, population, knowledge, military power, and age **assuming the campaign continues without battles changing your society**. It accounts for population capacity, age advancement, army upkeep, and unpaid-upkeep desertions. Rival decisions, attacks, and further investments can change the actual result, so the forecast is conditional rather than a promise. Finished campaigns show no next-year outlook.
+
+The attack assessment compares the current armies with the combat strength variation included. Favorable strength does not guarantee a victory or a particular amount of capital damage. The advisor also explains blocked decisions and warns about population capacity, shrinking reserves, and incomplete projects. Forecasts do not modify saves, commit turns, or consume the random sequence used for combat.
+
+The feature is isolated in `dist/advisor.js` (pure calculations), `dist/advisor-view.js` (browser presentation), and `dist/advisor.css`. Run `node test-advisor.cjs` for comparison/undo, harvest order, action-limit, and state/random-purity tests, in addition to the existing `node test.cjs` suite.
+
 ## Code structure
 
 The rules, interface, reports, and animation playback are separated so presentation changes do not alter the simulation.
@@ -91,6 +101,10 @@ The rules, interface, reports, and animation playback are separated so presentat
 | `dist/history.css` | Responsive dashboard presentation with distinct line styles |
 | `test.cjs` | Rules, reporting, and recap tests plus simulated campaigns |
 | `test-history.cjs` | Dashboard snapshot accuracy, archive isolation, legacy records, and chart edge cases |
+
+| `dist/advisor.js` | Read-only plan comparisons and conditional next-year forecasts |
+| `dist/advisor-view.js`, `dist/advisor.css` | Council advisor presentation and responsive styling |
+| `test-advisor.cjs` | Advisor comparisons, forecasts, action limits, and state/random purity tests |
 | `serve.cjs` | Local HTTP server serving `dist/` on port 4173 |
 | `.openai/hosting.json` | Configuration for the existing hosted Site |
 

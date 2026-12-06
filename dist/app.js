@@ -75,6 +75,7 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('research-rate').textContent=`+${E.research(p)} knowledge / year`;$('era-track').innerHTML=E.ERAS.map((a,i)=>`<div class="era ${i<=p.era?'active':''}"><strong>${a.name}</strong><small>${i===p.era?'Current age':i<p.era?'Discovered':a.threshold+' knowledge'}</small></div>`).join('');$('research-progress').textContent=p.era<4?`${p.knowledge} / ${E.ERAS[p.era+1].threshold} knowledge to the next age`:`${p.knowledge} knowledge · All ages discovered`;
  $('map-caption').textContent=`Population +${E.growth(p)} / year · ${p.pop} of ${E.capacity(p)} capacity · ${p.pop-p.troops} working citizens`;
  $('chronicle').innerHTML=state.log.slice(0,12).map(l=>`<div class="log-entry ${l.kind}"><time>YEAR ${l.year}</time>${l.text}</div>`).join('');
+ EpochAdvisorView.render(state);
  save();
  const yearCount=state.history?.length||0,totalYears=archives.reduce((n,c)=>n+c.history.length,0),campaignCount=archives.filter(c=>c.history.length).length;
  const lastYear=state.history?.[state.history.length-1];$('year-arrival').hidden=!lastYear;$('year-arrival').textContent=lastYear?(state.winner?'Campaign complete in year '+lastYear.year:'Year '+state.year+' is underway · Year '+lastYear.year+' completed')+(lastYear.battles?.length?' · '+lastYear.battles.length+' battle'+(lastYear.battles.length===1?'':'s')+' fought':''):'';
