@@ -55,6 +55,20 @@ Both civilizations progress through the **Stone, Bronze, Iron, Industrial, and M
 
 Combat includes a small seeded random variation. Military strength depends on troop numbers, technological age, and defensive fortifications.
 
+### Technology specializations
+
+Starting in the Bronze Age, choose one specialization for the campaign. Foundation costs **40 supplies and one full decision**. Once you reach the Iron Age, upgrade the same path to Mastery for **60 supplies and one full decision**.
+
+| Path | Foundation benefit | Mastery benefit (total) |
+| --- | --- | --- |
+| Economic | +8 supplies per year | +16 supplies per year |
+| Scientific | +6 knowledge per year | +12 knowledge per year |
+| Military | +15% army power in attack and defense | +30% army power in attack and defense |
+
+Specializations are complete purchases rather than incremental projects. Their benefits preview immediately, and Undo last or Clear plan restores the purchase, resources, and decision budget. You can change an uncommitted choice by undoing it; after commitment, the selected path is fixed. The computer can purchase the same upgrades at the same prices and age prerequisites, within its usual decision budget.
+
+The council displays both civilizations’ current specialization. Committed upgrades appear in the chronicle and year recap. CSV exports append specialization and level columns for each society. Older saves and records without technology fields continue to work as unspecialized civilizations. The existing automated campaign strategy does not buy specializations, so its win rates are a regression check rather than a balance assessment of the new choices.
+
 ## Year recaps and campaign records
 
 Year transitions show dusk, battles actually fought, and village development. The recap reports real casualties, capital damage, new buildings, age changes, and before-and-after statistics for both societies. Skip animation jumps to the summary; Escape closes the recap. You can disable animation, and the game respects the system’s reduced-motion preference.
@@ -99,9 +113,11 @@ The rules, interface, reports, and animation playback are separated so presentat
 | `dist/history-model.js` | Read-only campaign selection, snapshot comparisons, milestones, and chart coordinates |
 | `dist/history-view.js` | Campaign/year controls, SVG comparison charts, event timeline, and exact-value table |
 | `dist/history.css` | Responsive dashboard presentation with distinct line styles |
+| `dist/technology.js` | Specialization definitions, costs, prerequisites, and bonus calculations |
+| `dist/technology-view.js` / `dist/technology.css` | Specialization choices and responsive council cards |
+| `test-technology.cjs` | Upgrade costs, effects, undo, legacy saves, AI parity, CSV, and recap checks |
 | `test.cjs` | Rules, reporting, and recap tests plus simulated campaigns |
 | `test-history.cjs` | Dashboard snapshot accuracy, archive isolation, legacy records, and chart edge cases |
-
 | `dist/advisor.js` | Read-only plan comparisons and conditional next-year forecasts |
 | `dist/advisor-view.js`, `dist/advisor.css` | Council advisor presentation and responsive styling |
 | `test-advisor.cjs` | Advisor comparisons, forecasts, action limits, and state/random purity tests |
@@ -115,6 +131,8 @@ The engine, reporting helpers, and recap scheduler run in Node.js without a brow
 ```sh
 node test.cjs
 node test-history.cjs
+node test-advisor.cjs
+node test-technology.cjs
 ```
 
 The suite checks incremental funding, resource limits, proportional budgets, repairs, undo, save compatibility, yearly snapshots, archive persistence, CSV round trips, battle outcomes, and recap skip/cancel behavior. It also simulates 90 complete campaigns across the three difficulty levels.

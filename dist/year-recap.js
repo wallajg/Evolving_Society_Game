@@ -8,6 +8,7 @@
     const projects=[['farm','farm'],['workshop','workshop'],['lab','research center'],['wall','fortification']].flatMap(([key,label])=>{
       const count=after[key]-before[key];return count>0?[`${count} new ${label}${count===1?'':'s'}`]:[];
     });
+    if(E.technology.level(after)>E.technology.level(before))projects.push(E.technology.label(after));
     return {name:after.name,era:E.ERAS[after.era].name,eraChanged:after.era>before.era,projects,
       stats:[['Population',before.pop,after.pop],['Soldiers',before.troops,after.troops],['Knowledge',before.knowledge,after.knowledge],['Capital health',before.hp,after.hp]]};
   }
