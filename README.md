@@ -65,6 +65,14 @@ Progress, pending choices, and campaign records are saved in this browser’s lo
 
 Use **Download current campaign CSV** or **Download all campaigns CSV** to keep a permanent copy. Each row captures a committed year, including both societies’ decisions, resources, population, technology, military strength, buildings, unfinished funding, and events. The final victory or defeat is recorded too. Exports use UTF-8 with an Excel-friendly BOM, quoted fields, and CRLF line endings. The game downloads a new file; it does not silently append to an existing file on disk.
 
+## Campaign history dashboard
+
+The **Campaign history** section compares Dawn Republic and Ember Dominion across four charts: population, supplies, knowledge, and military strength. Choose the current campaign or a saved archived campaign, then select a recorded year to inspect its values and milestones. Solid green and dashed orange lines distinguish the societies without relying only on color.
+
+Charts use the same committed snapshots as CSV exports. Pending investments and undo operations do not change the history. Continuing years include growth, income, and research; the final year stops after combat. Military strength is offensive army power before random combat variation. Each chart has its own vertical scale, shared by both societies.
+
+Expand **Battle and age milestones** for the event timeline, or **Exact yearly values** for an accessible data table. Empty campaigns show guidance until the first year is committed. Earlier saves without structured battle records use the recorded event text when available; years that were never logged cannot be reconstructed. Campaign selection and data remain local to the browser.
+
 ## Council advisor
 
 The council now includes a live comparison of your society before the pending plan and with the plan applied. It shows annual supply income, population growth, knowledge gain, army power, and capital defense. Add or undo an investment to see the comparison update; partially funded projects only improve these figures once completed.
@@ -88,9 +96,14 @@ The rules, interface, reports, and animation playback are separated so presentat
 | `dist/reports.js` | Campaign archive helpers and CSV formatting |
 | `dist/year-recap.js` | Before-and-after recap data and cancellable playback scheduling |
 | `dist/year-view.js` | Animated village and battle scenes and the year summary dialog |
+| `dist/history-model.js` | Read-only campaign selection, snapshot comparisons, milestones, and chart coordinates |
+| `dist/history-view.js` | Campaign/year controls, SVG comparison charts, event timeline, and exact-value table |
+| `dist/history.css` | Responsive dashboard presentation with distinct line styles |
+| `test.cjs` | Rules, reporting, and recap tests plus simulated campaigns |
+| `test-history.cjs` | Dashboard snapshot accuracy, archive isolation, legacy records, and chart edge cases |
+
 | `dist/advisor.js` | Read-only plan comparisons and conditional next-year forecasts |
 | `dist/advisor-view.js`, `dist/advisor.css` | Council advisor presentation and responsive styling |
-| `test.cjs` | Rules, reporting, and recap tests plus simulated campaigns |
 | `test-advisor.cjs` | Advisor comparisons, forecasts, action limits, and state/random purity tests |
 | `serve.cjs` | Local HTTP server serving `dist/` on port 4173 |
 | `.openai/hosting.json` | Configuration for the existing hosted Site |
@@ -101,6 +114,7 @@ The engine, reporting helpers, and recap scheduler run in Node.js without a brow
 
 ```sh
 node test.cjs
+node test-history.cjs
 ```
 
 The suite checks incremental funding, resource limits, proportional budgets, repairs, undo, save compatibility, yearly snapshots, archive persistence, CSV round trips, battle outcomes, and recap skip/cancel behavior. It also simulates 90 complete campaigns across the three difficulty levels.

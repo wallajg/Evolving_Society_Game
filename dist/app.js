@@ -82,6 +82,7 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  $('records-summary').textContent=`This campaign: ${yearCount} recorded year${yearCount===1?'':'s'} · All campaigns: ${totalYears} years across ${campaignCount} campaign${campaignCount===1?'':'s'}`;
  $('records-coverage').textContent=state.loggingFromYear>1?`Logging began in year ${state.loggingFromYear}; earlier yearly totals are unavailable.`:'Each row records a committed year after battles and, if the campaign continues, growth, income, and research. Uncommitted choices are excluded.';
  $('download-current').disabled=$('download-result').disabled=!yearCount;$('download-all').disabled=!totalYears;
+ EpochHistoryView.render(archives,R.summary(state));
  if(state.winner&&!resultShown&&!transitioning){resultShown=true;const win=state.winner==='player';$('result-eyebrow').textContent=`CAMPAIGN COMPLETE · YEAR ${state.year}`;$('result-title').textContent=win?'An empire rises.':'An empire falls.';$('result-text').textContent=win?`The Ember capital has fallen. Your ${E.ERAS[p.era].name} civilization has claimed the Riverlands with ${p.pop} people and ${p.troops} soldiers remaining.`:`The Ember Dominion has taken your capital. Your people reached the ${E.ERAS[p.era].name}. Try an earlier military buildup or invest more in research.`;$('result-dialog').showModal();}}
  function decisionFeedback(message){$('decision-feedback').textContent=message;toast(message);}
  function chooseInvestment(key,amount){
