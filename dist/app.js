@@ -67,6 +67,10 @@ function render(){$('decision-feedback').textContent='';const p=state.player,e=s
  }));
  const why=E.attackReason(state);$('attack').disabled=false;$('attack').classList.toggle('unavailable',!!why);const ratio=E.power(p)/Math.max(1,E.power(e,true));$('attack-hint').textContent=why||`${ratio>1.3?'Favorable odds':ratio>.85?'Close battle':'Outmatched — build your army'}. Your power ${Math.round(E.power(p))} vs. defense ${Math.round(E.power(e,true))}.`;$('end-turn').disabled=transitioning||!!state.winner;
  const plan=state.plan||[];
+ EpochTechnologyView.render(state,key=>{
+   if(transitioning)return;
+   if(E.chooseTechnology(state,key)){render();decisionFeedback('Specialization planned. Undo is available until you commit.');}
+ });
  $('plan-status').textContent=state.winner?'Campaign complete':plan.length?`${plan.length} pending choice${plan.length===1?'':'s'}`:'No choices planned';
  $('planned-choices').replaceChildren(...plan.map(entry=>{const li=document.createElement('li');li.textContent=R.choiceText(entry.amount===undefined?entry.key:entry);return li;}));
  $('undo').disabled=$('clear-plan').disabled=!!state.winner||!plan.length;
